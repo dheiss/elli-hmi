@@ -1,0 +1,10 @@
+{
+  "name": "OPT3001",
+  "version": "0.1.0",
+  "description": "Treiber fuer den TI OPT3001 Umgebungslichtsensor (I2C, 16-Bit-Register, Lux-Ausgabe)",
+  "keywords": ["opt3001", "lichtsensor", "lux", "i2c", "ambient light"],
+  "frameworks": "arduino",
+  "platforms": "*",
+  "dependencies": [],
+  "build": { "srcDir": "." }
+}

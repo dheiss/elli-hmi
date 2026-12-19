@@ -1,0 +1,12 @@
+{
+  "name": "LP5024",
+  "version": "0.1.0",
+  "description": "Treiber fuer den TI LP5024 / LP5018 I2C RGB-LED-Treiber (24 bzw. 18 Konstantstromkanaele, 12-Bit-PWM bei 29 kHz)",
+  "keywords": ["lp5024", "lp5018", "lp50xx", "led", "i2c", "rgb"],
+  "frameworks": "arduino",
+  "platforms": "*",
+  "dependencies": [],
+  "build": {
+    "srcDir": "."
+  }
+}
