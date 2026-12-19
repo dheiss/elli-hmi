@@ -32,6 +32,17 @@ Energiemanager.
 **Der ESP32 greift nicht in die Ladesteuerung ein.** Er ist reine Anzeige; alles
 Sicherheitsrelevante bleibt in der WARP4.
 
+## Der Umbau
+
+| | |
+|---|---|
+| <img src="doc/wallbox-vorher-evbox-platine.jpeg" width="330"> | **Vorher.** Die originale EVBox-Platine im Gehäuse, Verkabelung bereits entfernt. Links oben der sechspolige Steckverbinder zur HMI-Platine, der später den ESP32 versorgt. |
+| <img src="doc/gehaeuse-leer-mit-hutschiene.jpeg" width="330"> | **Leeres Gehäuse.** Die originale Hutschiene war zu kurz — ersetzt durch eine längere, damit Stromzähler und Schütze Platz finden. |
+| <img src="doc/wallbox-nachher-warp4.jpeg" width="330"> | **Nachher.** WARP4 auf einer gedruckten Rückplatte, darunter ein Eastron SDM72D-M, zwei Schütze und der Stromwandler. |
+
+Die Frontblende mit der HMI-Platine bleibt dabei unverändert — sie ist der
+sichtbare Teil, der den Umbau überhaupt erst lohnend macht.
+
 ## Anforderungen
 
 | # | Anforderung | Umsetzung |
@@ -102,7 +113,14 @@ stören sich nicht.
 
 ### Was auf der HMI-Platine sitzt
 
-Die Platine trägt die Bezeichnung **EVBox „ACWB HMI", 6906-2001-6100**.
+Die Platine trägt die Bezeichnung **EVBox „ACWB HMI", 6906-2001-6100** — im
+Siebdruck unten rechts zu lesen.
+
+<img src="doc/hmi-platine-lp5024-opt3001.jpeg" width="420">
+
+Gut zu erkennen: die LED-Module auf ihren weißen Reflektorflächen, der LP5024
+in der Bildmitte, links die großflächige Spule der NFC-Antenne und darunter das
+kleine sechspolige Gehäuse des OPT3001.
 
 | Baustein | Adresse | Funktion |
 |---|---|---|
@@ -364,9 +382,8 @@ Datenblätter:
 
 ## Lizenz
 
-Noch nicht festgelegt — es liegt keine Lizenzdatei bei. Ohne eine solche gilt
-striktes Urheberrecht, das Repository ist also öffentlich einsehbar, aber nicht
-zur Weiterverwendung freigegeben. Wer das ändern möchte, legt eine `LICENSE` an
-(MIT oder Apache-2.0 sind für Firmware dieser Art üblich).
+[MIT](LICENSE) — dieselbe Lizenz wie die beiden Abhängigkeiten PubSubClient und
+ArduinoJson.
 
-Ohne jede Gewähr — siehe den Sicherheitshinweis oben.
+Ohne jede Gewähr. Der Umbau einer Wallbox berührt Elektroinstallation und
+Gewährleistung; siehe den Sicherheitshinweis oben.

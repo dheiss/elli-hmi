@@ -346,11 +346,15 @@ gehört zum selben Build wie die `.bin`, deshalb liegen beide zusammen.
 Die Platine kam ohne Unterlagen; das hier ist durch Messen entstanden.
 
 - **LP5024 auf 0x29** steuert alle acht LEDs. ADDR0 liegt high, ADDR1 auf GND.
+  Die Gehäusebeschriftung lautet `LP 5024 / TI 048 / A22E` — ein originaler
+  TI-Baustein, kein Nachbau.
 - **0x3C ist kein eigener Baustein**, sondern eine Zweitadresse desselben
   Chips. Nachgewiesen, indem im Regenbogenlauf (`l`) die OUT-Register unter
-  0x3C mitwandern. Vermutlich kein originaler TI-Chip, sondern ein
-  registerkompatibler Zweithersteller — der antwortet auch nicht auf den
-  Broadcast 0x0C.
+  0x3C mitwandern. **Warum er auf diese Adresse antwortet, ist ungeklärt** —
+  das Datenblatt nennt nur 0x28…0x2B und den Broadcast 0x0C, und auf 0x0C
+  antwortet er hier gerade nicht. Für den Betrieb ohne Bedeutung, solange man
+  0x29 verwendet; beim Scannen aber ein Stolperstein, weil es nach einem
+  zweiten Treiber aussieht.
 - **0x44 ist ein OPT3001**, hinter der transparenten Gehäuseaussparung.
 - **Der zweite Sechspoler rechts** (Beschriftung „UL26" o. ä.) bleibt
   unidentifiziert und hängt nicht am I²C-Bus. Vermutlich ein Spannungsregler
