@@ -304,16 +304,69 @@ wird die Gruppe dunkel und die Helligkeitsübersteuerung freigegeben.
 <Basis>/status      Sammelmeldung, retained, alle 10 s
 ```
 
-Ein fertiges Home-Assistant-Package mit Lichtern, Sensoren und
-Verfügbarkeitsanzeige liegt unter
-[`homeassistant/elli-hmi.yaml`](homeassistant/elli-hmi.yaml). Es ist der
-Übergang, bis die Firmware MQTT-Discovery selbst beherrscht.
-
 Die Statusmeldung enthält den aus den PWM-Eingängen gespiegelten Ladezustand
 (`charge` als RGB, `charge_active` bei erkanntem Blinken), die Farben aller vier
 Gruppen samt Restgültigkeit, Lux, Helligkeit, RSSI, IP, Laufzeit und die
 Firmware-Kennung. Damit bekommt das Haussystem die Anzeige der Wallbox als
 zweiten, unabhängigen Kanal, ohne den WARP4 selbst abzufragen.
+
+## Einbindung in Home Assistant
+
+Die HMI meldet sich **von allein** an. Nötig ist nur ein erreichbarer Broker:
+auf der Seite *MQTT* Server, Port und gegebenenfalls Zugangsdaten eintragen,
+speichern — und die Anzeige erscheint in Home Assistant als eigenes Gerät unter
+ihrem Hostnamen, mit allen Entitäten darunter.
+
+Dieselbe Seite hat den Abschnitt **Home Assistant** mit zwei Einstellungen:
+
+| Einstellung | Vorgabe | Bedeutung |
+|---|---|---|
+| Entitäten automatisch anmelden | an | Discovery-Nachrichten senden |
+| Discovery-Präfix | `homeassistant` | muss mit der Einstellung in Home Assistant übereinstimmen |
+
+Das Präfix **muss sich vom Basis-Topic unterscheiden**. Die
+Discovery-Nachrichten liegen bewusst außerhalb des eigenen Topic-Baums, weil
+Home Assistant genau dort nach ihnen sucht.
+
+### Was angelegt wird
+
+| Entität | Typ | Anmerkung |
+|---|---|---|
+| Anzeige Auto, Anzeige Haus | Licht | Farbwähler, schreibt auf `car/set` bzw. `home/set` |
+| Umgebungslicht | Sensor | lx, aus dem OPT3001 |
+| Ladeanzeige Farbe | Sensor | Hexwert der gespiegelten WARP4-Anzeige |
+| Ladeanzeige aktiv, Ladeanzeige blinkt | Binärsensor | aus der PWM-Messung |
+| RFID-Anzeige | Binärsensor | Zustand von `L_RFID` |
+| Anzeigehelligkeit, Signalstärke, Laufzeit, Firmware | Sensor | als Diagnose einsortiert |
+
+Die Verfügbarkeit hängt am Last-Will-Topic: fällt die HMI aus, werden die
+Entitäten in Home Assistant *nicht verfügbar* statt stillschweigend alt.
+
+**Die Lichter haben bewusst keinen Helligkeitsregler.** Ein Helligkeitswert aus
+Home Assistant landet im Feld `brightness` und übersteuert damit die
+Umgebungslichtregelung für diese Gruppe dauerhaft. Das soll eine bewusste
+Entscheidung über MQTT bleiben und nicht als Nebeneffekt am Schieberegler
+passieren.
+
+### Abschalten
+
+Discovery-Nachrichten sind *retained* — sie liegen im Broker und überleben das
+Gerät, das sie gesendet hat. Deshalb räumt die Firmware auf: wird die Discovery
+abgeschaltet oder das Präfix geändert, meldet sie die Entitäten vorher mit dem
+**alten** Präfix ab. Das Gerät verschwindet dann sauber aus Home Assistant.
+
+Das funktioniert nur, solange die HMI online ist. Wer das Präfix im
+ausgeschalteten Zustand ändert, lässt ein verwaistes Gerät zurück und muss es in
+Home Assistant von Hand löschen.
+
+### Ohne Discovery
+
+Für den Fall, dass die Entitäten von Hand gepflegt werden sollen — andere
+Namensgebung, zusätzliche Templates, Discovery im Netz unerwünscht — liegt ein
+vollständiges YAML-Package unter
+[`homeassistant/elli-hmi.yaml`](homeassistant/elli-hmi.yaml). Es bildet dieselben
+Entitäten ab und wird nach `config/packages/` kopiert. Dann die Discovery auf
+der MQTT-Seite abschalten, sonst legt Home Assistant die Entitäten doppelt an.
 
 ## Bedienung über die serielle Konsole
 

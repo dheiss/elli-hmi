@@ -157,7 +157,7 @@ initialisieren.
 | 4 | `L_Charge` aus den PWM-Eingängen mit CIE-Rückrechnung | erledigt |
 | 5 | `L_RFID` über GPIO, Nachtabsenkung mit NTP, Seite *Anzeige* | erledigt |
 | 6 | Watchdog, Startprotokoll, Selbstheilung des I²C-Busses | erledigt |
-| 7 | Home-Assistant-Discovery | offen |
+| 7 | MQTT-Discovery für Home Assistant | erledigt |
 
 Das serielle Testmenü ist dabei absichtlich erhalten geblieben: zur
 Fehlersuche an der Hardware ist es zu nützlich, um es wegzuwerfen. Die

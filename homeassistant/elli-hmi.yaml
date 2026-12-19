@@ -12,8 +12,15 @@
 # Weboberfläche der HMI unter MQTT eingetragen ist (Status → Basis-Topic).
 # Hier als Beispiel: warp4/e88i-hmi
 #
-# Diese Datei ist der Übergang, bis die Firmware selbst MQTT-Discovery
-# beherrscht. Danach entfällt sie ersatzlos.
+# NORMALERWEISE WIRD DIESE DATEI NICHT GEBRAUCHT.
+#
+# Die Firmware meldet ihre Entitäten seit Stufe 7 selbst per MQTT-Discovery an;
+# dann erscheint die Anzeige ohne jede YAML-Zeile als eigenes Gerät.
+#
+# Dieses Package ist für den Fall gedacht, dass die Entitäten von Hand gepflegt
+# werden sollen: andere Namensgebung, zusätzliche Templates, oder Discovery im
+# Netz unerwünscht. Dann auf der MQTT-Seite der Weboberfläche die Discovery
+# abschalten, sonst legt Home Assistant die Entitäten doppelt an.
 
 mqtt:
   # -------------------------------------------------------------------------

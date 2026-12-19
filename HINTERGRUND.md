@@ -248,6 +248,18 @@ neu lädt. Ausgeführt wird in `loop()` über `App::processJobs()`. Die
 Schnittstelle in `src/app.h` ist der einzige Weg, auf dem die Weboberfläche die
 Anwendungslogik anspricht.
 
+**Retained Discovery-Nachrichten überleben das Gerät, das sie gesendet hat.**
+Sie liegen unter `homeassistant/`, also außerhalb des eigenen Topic-Baums, und
+bleiben im Broker, auch wenn die HMI nie wieder auftaucht. Wird die Discovery
+abgeschaltet oder das Präfix geändert, muss deshalb noch mit dem **alten**
+Präfix abgemeldet werden — eine leere Nutzlast mit gesetztem retained-Flag
+löscht die Nachricht beim Broker. Das passiert in `handleMqttSave()`, bevor die
+neue Einstellung gespeichert wird; danach wäre der alte Wert verloren.
+
+**Discovery muss vor der ersten Statusmeldung raus.** Home Assistant verwirft
+eine Statusmeldung, zu der es noch keine Entitäten kennt. In `connectNow()`
+steht `HaDiscovery::announce()` deshalb vor `publishStatus()`.
+
 **Ein blockierter I²C-Bus braucht neun Takte, keinen Neustart.** Bricht die
 Versorgung mitten in einer Übertragung weg, bleibt der Slave im Byte stehen und
 hält SDA auf Masse. Der Bus ist dann tot, und ein Neustart des ESP32 hilft
