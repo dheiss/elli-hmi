@@ -14,6 +14,18 @@
 
 namespace I2CExplorer {
 
+// Haengenden Bus befreien, VOR Wire.begin() aufzurufen.
+//
+// Wird der Master mitten in einer Uebertragung zurueckgesetzt -- bei einem
+// Spannungseinbruch der Normalfall -- bleibt der Slave im Byte stehen und
+// haelt SDA auf Masse. Der Bus ist dann tot, und auch ein Neustart des ESP32
+// hilft nicht, weil er den Slave nicht zuruecksetzt. Die Standardloesung:
+// neun Takte auf SCL ausgeben, damit der Slave sein Byte zu Ende schieben
+// kann, danach eine STOP-Bedingung.
+//
+// Liefert true, wenn der Bus vorher haengte und befreit werden konnte.
+bool recoverBus(uint8_t sdaPin, uint8_t sclPin);
+
 // Bus scannen und pro Adresse die plausiblen Kandidaten nennen
 void scan(TwoWire &bus = Wire);
 

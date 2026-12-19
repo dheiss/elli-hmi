@@ -104,7 +104,11 @@ static bool     optContinuous  = false;
 
 static bool  chipOk    = false;
 static bool  autoLoop  = false;   // Dauerlauf des Regenbogens
-static uint8_t testBrightness = 255;
+// Sanftanlauf: die LEDs starten dunkel und werden erst hell, wenn das WLAN
+// steht. Scan und Anmeldung sind der stromhungrigste Moment im ganzen Ablauf;
+// faellt die Spitze der LEDs mit hinein, reicht das an einem schwachen
+// Netzteil fuer eine Abschaltung. 48 statt 255 spart dort rund 80 Prozent.
+static uint8_t testBrightness = 48;
 
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
@@ -470,6 +474,88 @@ static void optMonitor() {
 
 
 
+
+// ---------------------------------------------------------------------------
+// Sanftanlauf
+// ---------------------------------------------------------------------------
+static bool     softStartDone  = false;
+static uint32_t softStartBegin = 0;
+
+static void softStartTick() {
+    if (softStartDone) return;
+    // Freigabe, sobald das Netz steht -- oder nach 8 s, damit die Anzeige
+    // ohne WLAN nicht dauerhaft dunkel bleibt.
+    if (Net::state() != Net::State::Connected && millis() - softStartBegin < 8000) return;
+
+    softStartDone = true;
+    if (!chipOk) return;
+
+    if (autoBright) {
+        // Von unten hochregeln lassen statt springen.
+        AutoBrightness::reset(testBrightness);
+    } else {
+        testBrightness = Cfg::get().brightnessMax;
+        LedGroups::setBrightness(lp, testBrightness);
+    }
+    Serial.println(F("[led] Sanftanlauf beendet"));
+}
+
+// ---------------------------------------------------------------------------
+// I2C-Selbstheilung
+// ---------------------------------------------------------------------------
+// Bei Spannungseinbruechen oder Einstreuungen verschwindet der LP5024
+// zeitweise vom Bus. Bisher half nur "s" und "i" von Hand -- in einer
+// verbauten Wallbox ist das keine Option. Diese Pruefung uebernimmt das:
+// sie merkt, wenn der Chip nicht mehr antwortet, befreit den Bus und setzt
+// die abhaengigen Module neu auf.
+static uint32_t healthLast   = 0;
+static uint8_t  healthFails  = 0;
+static bool     healthQuiet  = false;   // Dauerfehler nur einmal melden
+
+static void reattachModules() {
+    StatusLed::begin(&lp);
+    Display::begin(&lp);
+    ChargeMirror::begin(&lp);
+    RfidInput::begin(&lp);
+    LedGroups::setBrightness(lp, testBrightness);
+}
+
+static void i2cHealthTick() {
+    if (millis() - healthLast < 5000) return;
+    healthLast = millis();
+
+    if (chipOk) {
+        if (lp.isPresent()) { healthFails = 0; return; }
+        // Erst nach drei Fehlschlägen in Folge aufgeben: ein einzelner
+        // gestoerter Transfer ist kein Grund, alles neu aufzusetzen.
+        if (++healthFails < 3) return;
+        Serial.println(F("[i2c] LP5024 antwortet nicht mehr -- versuche Neustart"));
+        chipOk      = false;
+        healthFails = 0;
+        healthQuiet = false;
+        return;
+    }
+
+    // Chip ist weg: Bus befreien und Neuanlauf versuchen
+    if (I2CExplorer::recoverBus(LP_SDA_PIN, LP_SCL_PIN))
+        Wire.begin(LP_SDA_PIN, LP_SCL_PIN, LP_I2C_HZ);
+
+    if (!lp.isPresent()) {
+        if (!healthQuiet) {
+            Serial.println(F("[i2c] LP5024 nicht erreichbar, versuche es weiter"));
+            healthQuiet = true;      // nicht alle 5 s wiederholen
+        }
+        return;
+    }
+
+    if (initChip()) {
+        reattachModules();
+        healthQuiet = false;
+        Serial.println(F("[i2c] LP5024 wieder da, Anzeige laeuft"));
+    }
+    if (!optOk) initOpt();
+}
+
 // ---------------------------------------------------------------------------
 // Netzwerk
 // ---------------------------------------------------------------------------
@@ -636,7 +722,7 @@ static void autoTick() {
     if (!opt.conversionReady() || !opt.readLux(lx)) return;
     lastLux = lx;
 
-    if (!autoBright || !chipOk) return;
+    if (!autoBright || !chipOk || !softStartDone) return;
 
     uint8_t b = AutoBrightness::update(lx);
 
@@ -791,6 +877,10 @@ void setup() {
 
     banner();
 
+    // Nach einem unsauberen Neustart kann ein Slave den Bus blockieren.
+    // Das muss VOR Wire.begin() passieren, sonst uebernimmt der Treiber
+    // einen bereits haengenden Bus.
+    I2CExplorer::recoverBus(LP_SDA_PIN, LP_SCL_PIN);
     Wire.begin(LP_SDA_PIN, LP_SCL_PIN, LP_I2C_HZ);
 
     PwmMeter::begin(kPwmChannels, sizeof(kPwmChannels) / sizeof(kPwmChannels[0]));
@@ -844,6 +934,7 @@ void setup() {
     }
 
     Watchdog::feed();
+    softStartBegin = millis();
     Net::begin();
     WebPages::begin();      // Routen anmelden, bevor der Server startet
     WebUi::begin();
@@ -990,6 +1081,8 @@ void loop() {
     RfidInput::tick();
     Timekeeper::loop();
 
+    softStartTick();
+    i2cHealthTick();
     App::processJobs();
     autoTick();
 

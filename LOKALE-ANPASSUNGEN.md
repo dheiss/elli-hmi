@@ -87,3 +87,24 @@ definiert den Pegel. Signal ist INVERTIERT: LED an = LOW.
   nicht am I2C-Bus
 - PWM-Frequenz der EVSE-LED-Ausgaenge messen (`m`), danach entscheiden, ob
   ein RC-Tiefpass + ADC noetig ist oder die digitale Messung reicht
+
+## Robustheit gegen Stoerungen auf dem I2C-Bus (Dez. 2026)
+
+Drei Massnahmen, nachdem sich zeigte, dass alle Neustarts `ESP_RST_POWERON`
+waren, die Versorgung also komplett wegbrach:
+
+1. **Bus-Recovery** (`I2CExplorer::recoverBus`): wird vor jedem `Wire.begin()`
+   aufgerufen. Bricht die Versorgung mitten in einer Uebertragung weg, haelt
+   der Slave danach SDA auf Masse und der Bus ist tot -- ein Neustart des
+   ESP32 allein hilft nicht, weil er den Slave nicht zuruecksetzt. Neun Takte
+   auf SCL plus STOP befreien ihn.
+2. **Selbstheilung** (`i2cHealthTick`): prueft alle 5 s, ob der LP5024 noch
+   antwortet. Nach drei Fehlschlaegen in Folge wird der Bus befreit und der
+   Chip neu aufgesetzt, inklusive der abhaengigen Module. Damit entfaellt das
+   manuelle `s` + `i`, das in einer verbauten Wallbox ohnehin ausfaellt.
+3. **Sanftanlauf** (`softStartTick`): Starthelligkeit 48 statt 255, Freigabe
+   erst wenn das WLAN steht oder nach 8 s. WLAN-Scan und Anmeldung sind der
+   stromhungrigste Moment; die LED-Spitze faellt jetzt nicht mehr hinein.
+
+Nicht wieder einbauen: ein Stuetzkondensator hilft hier nicht, sondern erhoeht
+den Einschaltstrom und damit genau das Problem.

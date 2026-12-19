@@ -84,6 +84,46 @@ static const char *addressHint(uint8_t a) {
 }
 
 // ---------------------------------------------------------------------------
+// Bus-Recovery
+// ---------------------------------------------------------------------------
+// SDA und SCL werden als Open Drain nachgebildet: LOW aktiv treiben, HIGH
+// ueber den Pull-up. Beide aktiv zu treiben waere ein Kurzschluss, sobald ein
+// Slave gleichzeitig LOW zieht.
+static inline void lineLow(uint8_t pin)   { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+static inline void lineRelease(uint8_t pin){ pinMode(pin, INPUT_PULLUP); }
+
+bool recoverBus(uint8_t sdaPin, uint8_t sclPin) {
+    lineRelease(sdaPin);
+    lineRelease(sclPin);
+    delayMicroseconds(10);
+
+    if (digitalRead(sdaPin) == HIGH) return false;   // Bus ist frei
+
+    Serial.println(F("[i2c] SDA haengt auf Masse -- Bus wird befreit"));
+
+    // Neun Takte: acht Datenbits plus das ACK, damit der Slave in jedem Fall
+    // fertig wird.
+    for (uint8_t i = 0; i < 9 && digitalRead(sdaPin) == LOW; i++) {
+        lineLow(sclPin);
+        delayMicroseconds(5);
+        lineRelease(sclPin);
+        delayMicroseconds(5);
+    }
+
+    // STOP: SDA geht von LOW auf HIGH, waehrend SCL HIGH ist
+    lineLow(sdaPin);
+    delayMicroseconds(5);
+    lineRelease(sclPin);
+    delayMicroseconds(5);
+    lineRelease(sdaPin);
+    delayMicroseconds(5);
+
+    const bool ok = digitalRead(sdaPin) == HIGH;
+    Serial.printf("[i2c] Bus %s\n", ok ? "wieder frei" : "haengt weiterhin");
+    return true;
+}
+
+// ---------------------------------------------------------------------------
 // Scan
 // ---------------------------------------------------------------------------
 void scan(TwoWire &bus) {
