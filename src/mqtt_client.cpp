@@ -6,6 +6,7 @@
 #include "app.h"
 #include "pwm_meter.h"
 #include "charge_mirror.h"
+#include "version.h"
 
 #include <WiFi.h>
 #include <PubSubClient.h>
@@ -131,6 +132,7 @@ void publishStatus() {
     doc["rssi"]       = (int)Net::rssi();
     doc["ip"]         = Net::ip().toString();
     doc["uptime"]     = Net::uptimeSeconds();
+    doc["fw"]         = Version::commit();
 
     String out;
     serializeJson(doc, out);

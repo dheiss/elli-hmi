@@ -19,7 +19,11 @@ static Pattern patternFor(StatusLed::State s) {
         // Herzschlag: ein kurzer Blitz alle 3 s. Laeuft loop() nicht mehr,
         // bleibt er aus -- die wichtigste Diagnose ueberhaupt.
         case StatusLed::State::Ok:
-            return {   1,   40,    0, 2960, "Normalbetrieb (Herzschlag)" };
+            // 120 ms sind der Kompromiss: deutlich sichtbar, aber unauffaellig
+            // genug fuer den Dauerbetrieb. Kuerzere Blitze (40 ms) gehen bei
+            // Tageslicht unter -- ein Herzschlag, den man nicht sieht, nuetzt
+            // nichts.
+            return {   1,  120,    0, 2880, "Normalbetrieb (Herzschlag)" };
         case StatusLed::State::Boot:
             return { 255,    0,    0,    0, "Start (Dauerlicht)" };
         case StatusLed::State::Connecting:
@@ -105,6 +109,37 @@ void tick() {
 
     const uint32_t slot = p.onMs + p.offMs;
     write((phase % slot) < p.onMs);
+}
+
+void selfTest() {
+    if (s_pin == 255) { Serial.println(F("[led] kein Pin gesetzt")); return; }
+
+    // Direkt auf den Pin, an Muster und Konfiguration vorbei. Damit laesst
+    // sich trennen, ob die LED gar nicht angesteuert wird oder nur das
+    // Blinkmuster zu kurz ist -- und ob die Polaritaet stimmt.
+    Serial.printf("\n[led] Selbsttest auf GPIO%u, bitte die LED beobachten:\n", s_pin);
+    pinMode(s_pin, OUTPUT);
+
+    Serial.println(F("  1) 2 s HIGH ..."));
+    digitalWrite(s_pin, HIGH);
+    delay(2000);
+
+    Serial.println(F("  2) 2 s LOW ..."));
+    digitalWrite(s_pin, LOW);
+    delay(2000);
+
+    Serial.println(F("  3) 2 s schnelles Blinken ..."));
+    for (uint8_t i = 0; i < 20; i++) {
+        digitalWrite(s_pin, (i % 2) ? HIGH : LOW);
+        delay(100);
+    }
+
+    s_lastOut = -1;        // naechster tick() schreibt wieder
+    Serial.println(F("\n  Auswertung:"));
+    Serial.println(F("    LED war bei HIGH an   -> alles richtig, boardLedInvert aus lassen"));
+    Serial.println(F("    LED war bei LOW an    -> invertiert: unter Anzeige \"invertiert\" setzen"));
+    Serial.println(F("    nur Schritt 3 sichtbar-> Polaritaet unklar, aber Pin stimmt"));
+    Serial.println(F("    gar nichts sichtbar   -> falscher GPIO oder LED defekt"));
 }
 
 void printState() {

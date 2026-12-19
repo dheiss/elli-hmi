@@ -42,6 +42,7 @@
 #include "timekeeper.h"
 #include "watchdog.h"
 #include "board_led.h"
+#include "version.h"
 
 #ifndef LP_SDA_PIN
 #define LP_SDA_PIN 33
@@ -111,7 +112,11 @@ static uint8_t testBrightness = 255;
 static void banner() {
     Serial.println();
     Serial.println(F("==========================================="));
-    Serial.println(F("  LP5024 Test  --  LOLIN S2 Mini"));
+    Serial.println(F("  Elli-HMI  --  LOLIN S2 Mini"));
+    // Als Erstes die Firmware-Kennung: nach einem OTA-Update ist das die
+    // Zeile, an der sich ablesen laesst, ob der neue Stand wirklich laeuft.
+    Serial.printf ("  Stand  %s (%s)\n", Version::commit(), Version::branch());
+    Serial.printf ("  gebaut %s\n", Version::buildTime());
     Serial.printf ("  SDA=GPIO%d  SCL=GPIO%d  %lu Hz  Adr 0x%02X\n",
                    LP_SDA_PIN, LP_SCL_PIN, (unsigned long)LP_I2C_HZ, LP_I2C_ADDR);
     Serial.println(F("==========================================="));
@@ -160,6 +165,7 @@ static void help() {
     Serial.println(F("  T  RFID-Anzeige 10 s erzwingen (Test ohne WARP4)"));
     Serial.println(F("  B  Onboard-LED: Zustand anzeigen"));
     Serial.println(F("  N  Onboard-LED an/aus"));
+    Serial.println(F("  O  Onboard-LED: Selbsttest (HIGH/LOW/Blinken)"));
     Serial.println(F("  S  Startprotokoll leeren"));
     Serial.println(F("  q  Ladezustandsspiegelung an/aus"));
     Serial.println(F("  x  --- (siehe oben)  |  L  Log_Scale_EN umschalten"));
@@ -465,6 +471,7 @@ static void optMonitor() {
 // ---------------------------------------------------------------------------
 static void netInfo() {
     Cfg::print();
+    Serial.printf("\nFirmware: %s\n", Version::line().c_str());
     Serial.println(F("\nNetzwerk:"));
     Serial.printf("  Zustand   %s\n", Net::stateText());
     Serial.printf("  Netz      %s\n", Net::ssid().c_str());
@@ -844,7 +851,8 @@ void loop() {
                        c != 'u' && c != 't' && c != 'z' &&
                        c != 'v' && c != 'f' && c != 'j' &&
                        c != 'k' && c != 'q' && c != 'L' &&
-                       c != 'R' && c != 'T' && c != 'B' && c != 'N' && c != 'S') {
+                       c != 'R' && c != 'T' && c != 'B' && c != 'N' && c != 'S' &&
+                       c != 'O') {
             Serial.println(F("Chip nicht bereit -- erst 's' (Scan) und 'i' (Init)."));
             return;
         }
@@ -899,6 +907,7 @@ void loop() {
             case 'T': RfidInput::forceActive(true, 10000); break;
             case 'B': BoardLed::printState(); Watchdog::printState(); break;
             case 'N': BoardLed::setEnabled(!BoardLed::enabled()); break;
+            case 'O': BoardLed::selfTest(); Watchdog::feed(); break;
             case 'S': Watchdog::clearHistory(); break;
             case 'q': ChargeMirror::setEnabled(!ChargeMirror::enabled()); break;
             case 'L': {
