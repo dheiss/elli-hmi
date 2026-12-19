@@ -67,8 +67,14 @@ void begin() {
     s_phase0  = millis();
     s_pat     = patternFor(s_state);
     write(false);
-    Serial.printf("[led] Onboard-LED GPIO%u, %s\n",
-                  s_pin, c.boardLed ? "aktiv" : "abgeschaltet");
+    if (c.boardLed) {
+        Serial.printf("[led] Onboard-LED GPIO%u, aktiv\n", s_pin);
+    } else {
+        // Deutlich sagen, dass die Diagnoseanzeige aus ist -- sonst sucht man
+        // den Fehler in der Hardware, obwohl nur ein Schalter umgelegt wurde.
+        Serial.printf("[led] Onboard-LED GPIO%u ist ABGESCHALTET "
+                      "(mit 'N' oder unter Anzeige wieder einschalten)\n", s_pin);
+    }
 }
 
 void setEnabled(bool on) {
@@ -77,7 +83,8 @@ void setEnabled(bool on) {
     Cfg::save();
     if (!on) write(false);
     s_lastOut = -1;
-    Serial.printf("[led] Onboard-LED %s\n", on ? "aktiv" : "abgeschaltet");
+    Serial.printf("[led] Onboard-LED %s (dauerhaft gespeichert)\n",
+                  on ? "aktiv" : "abgeschaltet");
 }
 
 void set(StatusLed::State s) {
@@ -109,6 +116,17 @@ void tick() {
 
     const uint32_t slot = p.onMs + p.offMs;
     write((phase % slot) < p.onMs);
+}
+
+void uploadFlicker() {
+    if (s_pin == 255 || !Cfg::get().boardLed) return;
+    static uint32_t last = 0;
+    static bool     on   = false;
+    if (millis() - last < 60) return;
+    last = millis();
+    on = !on;
+    s_lastOut = -1;            // tick() danach wieder frei
+    digitalWrite(s_pin, (on != s_invert) ? HIGH : LOW);
 }
 
 void selfTest() {
@@ -145,7 +163,9 @@ void selfTest() {
 void printState() {
     Serial.println(F("\nOnboard-LED:"));
     Serial.printf("  GPIO     %u%s\n", s_pin, s_invert ? "  (invertiert)" : "");
-    Serial.printf("  Zustand  %s\n", Cfg::get().boardLed ? "aktiv" : "abgeschaltet");
+    Serial.printf("  Zustand  %s\n",
+                  Cfg::get().boardLed ? "aktiv"
+                                      : "ABGESCHALTET -- mit 'N' einschalten");
     Serial.printf("  Muster   %s\n", patternText());
 }
 

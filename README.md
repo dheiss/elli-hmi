@@ -845,3 +845,34 @@ Testbuild aus wie der saubere Stand aus dem Repository.
 
 Ohne Git oder ohne das Skript steht dort `unbekannt`; die Bauzeit kommt dann
 aus `__DATE__`/`__TIME__`.
+
+## OTA-Update startet das Geraet in einer Schleife neu
+
+**Symptom:** waehrend oder nach dem Hochladen der Firmware ueber die
+Weboberflaeche startet das Board immer wieder neu, am USB sieht man
+connect/disconnect im Wechsel.
+
+**Ursache:** der gesamte Upload laeuft in EINEM `handleClient()`-Aufruf.
+Solange er laeuft, kommt `loop()` nie dran -- und damit auch
+`Watchdog::feed()` nicht. Nach 30 s schlaegt der Watchdog zu und startet das
+Geraet mitten im Flash-Schreiben neu. Die Zielpartition bleibt halb
+beschrieben zurueck, und das Geraet haengt in der Neustartschleife.
+
+**Behoben** durch `Watchdog::feed()` in jedem Schreibblock von
+`handleUpdateUpload()`. Dazu flackert die Onboard-LED im Takt der
+Datenbloecke, damit waehrend des sonst reglosen Uploads ein Lebenszeichen zu
+sehen ist.
+
+**Erholung aus der Schleife:** der Arduino-Core aktiviert kein automatisches
+Zurueckrollen auf die alte Partition. Ein halb geschriebenes Update laesst
+sich nur ueber USB reparieren: BOOT-Taster (GPIO0) gedrueckt halten, kurz RST
+druecken, loslassen, dann `pio run -t upload`.
+
+## Onboard-LED bleibt dunkel, obwohl der Selbsttest leuchtet
+
+Dann ist die Hardware in Ordnung und nur das Diagnoseblinken abgeschaltet:
+`tick()` prueft `Cfg::get().boardLed`, der Selbsttest `O` geht daran vorbei.
+
+`N` schaltet die Anzeige um **und speichert das dauerhaft** -- ein Tastendruck
+beim Ausprobieren reicht also. `B` zeigt den Zustand, und beim Start steht es
+auch im Log.

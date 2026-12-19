@@ -34,6 +34,11 @@ const char *patternText();      // Klartext des aktuellen Musters
 // dann schnelles Blinken. Klaert, ob der GPIO stimmt und ob die LED
 // invertiert angeschlossen ist. Blockiert etwa sechs Sekunden.
 void selfTest();
+
+// Waehrend eines OTA-Uploads aufzurufen: laesst die LED im Takt der
+// Datenbloecke flackern. Geht an den Mustern vorbei, weil loop() in dieser
+// Zeit nicht laeuft und tick() daher nie aufgerufen wird.
+void uploadFlicker();
 void printState();
 
 } // namespace BoardLed

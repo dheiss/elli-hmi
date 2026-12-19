@@ -2,6 +2,8 @@
 #include "config.h"
 #include "net_wifi.h"
 #include "version.h"
+#include "watchdog.h"
+#include "board_led.h"
 
 #include <WiFi.h>
 #include <WebServer.h>
@@ -357,11 +359,25 @@ static void handleUpdateUpload() {
 
     if (up.status == UPLOAD_FILE_START) {
         s_updating = true;
+        Watchdog::feed();
+        BoardLed::set(StatusLed::State::Updating);
         Serial.printf("[ota] Update gestartet: %s\n", up.filename.c_str());
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
     } else if (up.status == UPLOAD_FILE_WRITE) {
+        // Der gesamte Upload laeuft in EINEM handleClient()-Aufruf, loop()
+        // kommt dabei nie dran. Ohne dieses feed() schlaegt der Watchdog nach
+        // 30 s zu und startet das Geraet mitten im Flash-Schreiben neu --
+        // woraufhin es in einer Neustartschleife haengt, weil die
+        // Zielpartition halb beschrieben ist.
+        Watchdog::feed();
+
+        // Sichtbares Lebenszeichen: die Onboard-LED flackert im Takt der
+        // Datenbloecke. Waehrend des Uploads laeuft sonst keine Animation.
+        BoardLed::uploadFlicker();
+
         if (Update.write(up.buf, up.currentSize) != up.currentSize) Update.printError(Serial);
     } else if (up.status == UPLOAD_FILE_END) {
+        Watchdog::feed();
         if (Update.end(true)) Serial.printf("[ota] fertig, %u Byte\n", (unsigned)up.totalSize);
         else                  Update.printError(Serial);
     } else if (up.status == UPLOAD_FILE_ABORTED) {
