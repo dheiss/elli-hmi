@@ -1,0 +1,213 @@
+# Ansteuerung der HMI-Anzeigen aus Home Assistant
+# ---------------------------------------------------------------------------
+# Ablegen unter  config/packages/elli-hmi-automationen.yaml
+#
+# Car-LED  : blau, fadend, solange an DIESER Wallbox geladen wird.
+#            Fadegeschwindigkeit nach Ladeleistung.
+# Home-LED : Dauerlicht, Farbe nach PV-Status der Liegenschaft.
+#
+# ===========================================================================
+# ANPASSEN: Zuordnung HMI-Platine -> Wallbox
+# ===========================================================================
+# Das Basis-Topic steht in der Weboberflaeche der jeweiligen HMI unter MQTT.
+# Die Zuordnung unten ist abgeleitet: die HMI warp-hmi-e3b528 sendet auf
+# warp4/e88i-hmi, gehoert also zur Wallbox warp4_e88i. Fuer die zweite Platine
+# (warp-hmi-fdc53c) ist 87s7 geschlussfolgert, nicht geprueft -- bitte am
+# Geraet gegenlesen und notfalls hier korrigieren. Es sind genau zwei Stellen:
+# die beiden "basis"-Zeilen in script.hmi_alle_aktualisieren und die
+# topics-Tabelle in der ersten Automation.
+#
+# Die Befehle gehen bewusst per mqtt.publish und nicht ueber die
+# Licht-Entitaeten: eine Licht-Entitaet kann kein "fade" ausdruecken.
+
+# ---------------------------------------------------------------------------
+# Zustandsermittlung
+# ---------------------------------------------------------------------------
+template:
+  - sensor:
+      # Ladestufe je Wallbox. Ein eigener Sensor, damit die Automation nur
+      # auslöst, wenn sich die STUFE aendert -- nicht bei jedem Watt. Sonst
+      # liefe der Broker bei jeder Leistungsschwankung voll.
+      - name: "HMI Ladestufe e88i"
+        unique_id: hmi_ladestufe_e88i
+        # Whitespace-Steuerung ({%- ... -%}) ist hier nicht Kosmetik: ohne sie
+        # liefert das Template "\naus" statt "aus", und jeder Vergleich in den
+        # Automationen schlaegt fehl.
+        state: >-
+          {%- set p = states('sensor.warp4_e88i_powernow') | float(0) -%}
+          {{ 'aus' if p < 100 else 'langsam' if p < 2000
+             else 'mittel' if p <= 10000 else 'schnell' }}
+        attributes:
+          leistung: "{{ states('sensor.warp4_e88i_powernow') | float(0) }}"
+
+      - name: "HMI Ladestufe 87s7"
+        unique_id: hmi_ladestufe_87s7
+        # Whitespace-Steuerung ({%- ... -%}) ist hier nicht Kosmetik: ohne sie
+        # liefert das Template "\naus" statt "aus", und jeder Vergleich in den
+        # Automationen schlaegt fehl.
+        state: >-
+          {%- set p = states('sensor.warp4_87s7_powernow') | float(0) -%}
+          {{ 'aus' if p < 100 else 'langsam' if p < 2000
+             else 'mittel' if p <= 10000 else 'schnell' }}
+        attributes:
+          leistung: "{{ states('sensor.warp4_87s7_powernow') | float(0) }}"
+
+      # PV-Status der ganzen Liegenschaft, beide Haeuser zusammen.
+      # Vorzeichen Netzleistung: positiv = Bezug, negativ = Einspeisung.
+      - name: "HMI PV Status"
+        unique_id: hmi_pv_status
+        state: >-
+          {%- set pv = states('sensor.zuhaus_pv_leistung') | float(0)
+                     + states('sensor.haupthaus_pv_leistung') | float(0) -%}
+          {%- set netz = states('sensor.zuhaus_netz_leistung') | float(0)
+                       + states('sensor.haupthaus_netz_leistung') | float(0) -%}
+          {%- set soc = states('sensor.batterie_soc') | float(0) -%}
+          {{ 'pv' if pv > 300 else 'batterie' if soc > 80
+             else 'netz' if netz > 100 else 'aus' }}
+        attributes:
+          pv_w:   "{{ (states('sensor.zuhaus_pv_leistung')|float(0) + states('sensor.haupthaus_pv_leistung')|float(0)) | round(0) }}"
+          netz_w: "{{ (states('sensor.zuhaus_netz_leistung')|float(0) + states('sensor.haupthaus_netz_leistung')|float(0)) | round(0) }}"
+          soc:    "{{ states('sensor.batterie_soc') }}"
+
+# ---------------------------------------------------------------------------
+# Senden
+# ---------------------------------------------------------------------------
+script:
+  hmi_car_senden:
+    alias: "HMI: Car-LED senden"
+    mode: parallel
+    fields:
+      basis:  { description: "Basis-Topic der HMI", example: "warp4/e88i-hmi" }
+      stufe:  { description: "aus | langsam | mittel | schnell" }
+    sequence:
+      - variables:
+          # Dauer eines vollen Auf- und Abblendzyklus in ms
+          fade: >-
+            {{ {'langsam': 4000, 'mittel': 2000, 'schnell': 800}.get(stufe, 0) }}
+      - choose:
+          - conditions: "{{ stufe == 'aus' }}"
+            sequence:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ basis }}/car/set"
+                  payload: '{"off":true}'
+        default:
+          - action: mqtt.publish
+            data:
+              topic: "{{ basis }}/car/set"
+              # ttl: faellt Home Assistant aus, geht die Anzeige nach 15 min
+              # dunkel, statt einen Ladevorgang zu zeigen, den es nicht gibt.
+              payload: >-
+                {"r":0,"g":60,"b":255,"fade":{{ fade }},"ttl":900}
+
+  hmi_home_senden:
+    alias: "HMI: Home-LED senden"
+    mode: parallel
+    fields:
+      basis:  { description: "Basis-Topic der HMI", example: "warp4/e88i-hmi" }
+      status: { description: "pv | batterie | netz | aus" }
+    sequence:
+      - variables:
+          farbe: >-
+            {{ {'pv':       {'r': 255, 'g': 200, 'b': 0},
+                'batterie': {'r': 0,   'g': 80,  'b': 255},
+                'netz':     {'r': 255, 'g': 0,   'b': 0}}.get(status) }}
+      - choose:
+          - conditions: "{{ farbe is none }}"
+            sequence:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ basis }}/home/set"
+                  payload: '{"off":true}'
+        default:
+          - action: mqtt.publish
+            data:
+              topic: "{{ basis }}/home/set"
+              payload: >-
+                {"r":{{ farbe.r }},"g":{{ farbe.g }},"b":{{ farbe.b }},"ttl":900}
+
+  hmi_alle_aktualisieren:
+    alias: "HMI: alle Anzeigen auffrischen"
+    mode: single
+    sequence:
+      - repeat:
+          for_each:
+            - basis: "warp4/e88i-hmi"
+              stufe_von: sensor.hmi_ladestufe_e88i
+            - basis: "warp4/87s7-hmi"
+              stufe_von: sensor.hmi_ladestufe_87s7
+          sequence:
+            - action: script.hmi_car_senden
+              data:
+                basis: "{{ repeat.item.basis }}"
+                stufe: "{{ states(repeat.item.stufe_von) }}"
+            - action: script.hmi_home_senden
+              data:
+                basis: "{{ repeat.item.basis }}"
+                status: "{{ states('sensor.hmi_pv_status') }}"
+
+# ---------------------------------------------------------------------------
+# Automationen
+# ---------------------------------------------------------------------------
+automation:
+  - alias: "HMI: Car-LED bei Stufenwechsel"
+    id: hmi_car_stufenwechsel
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id:
+          - sensor.hmi_ladestufe_e88i
+          - sensor.hmi_ladestufe_87s7
+    conditions:
+      # Neustarts und kurzzeitige Ausfaelle nicht als Stufenwechsel werten
+      - "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+      - "{{ trigger.from_state.state != trigger.to_state.state }}"
+    variables:
+      topics:
+        sensor.hmi_ladestufe_e88i: "warp4/e88i-hmi"
+        sensor.hmi_ladestufe_87s7: "warp4/87s7-hmi"
+    actions:
+      - action: script.hmi_car_senden
+        data:
+          basis: "{{ topics[trigger.entity_id] }}"
+          stufe: "{{ trigger.to_state.state }}"
+
+  - alias: "HMI: Home-LED bei PV-Statuswechsel"
+    id: hmi_home_statuswechsel
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.hmi_pv_status
+        # 30 s Beruhigung: eine ziehende Wolke soll die Anzeige nicht
+        # zwischen gelb und rot springen lassen.
+        for: "00:00:30"
+    conditions:
+      - "{{ trigger.to_state.state not in ['unknown', 'unavailable'] }}"
+    actions:
+      - repeat:
+          for_each: ["warp4/e88i-hmi", "warp4/87s7-hmi"]
+          sequence:
+            - action: script.hmi_home_senden
+              data:
+                basis: "{{ repeat.item }}"
+                status: "{{ trigger.to_state.state }}"
+
+  - alias: "HMI: Anzeigen auffrischen"
+    id: hmi_auffrischen
+    mode: single
+    triggers:
+      # Die Befehle tragen ttl 900; alle 5 min auffrischen haelt sie gueltig
+      # und holt eine Anzeige zurueck, die zwischenzeitlich abgelaufen war.
+      - trigger: time_pattern
+        minutes: "/5"
+      - trigger: homeassistant
+        event: start
+      # Sobald eine HMI nach einem Ausfall wieder da ist, bekommt sie sofort
+      # ihren Zustand, statt bis zu 5 Minuten dunkel zu bleiben.
+      - trigger: state
+        entity_id:
+          - light.warp_hmi_e3b528_anzeige_auto
+          - light.warp_hmi_fdc53c_anzeige_auto
+        from: "unavailable"
+    actions:
+      - action: script.hmi_alle_aktualisieren

@@ -361,6 +361,14 @@ Das funktioniert nur, solange die HMI online ist. Wer das Präfix im
 ausgeschalteten Zustand ändert, lässt ein verwaistes Gerät zurück und muss es in
 Home Assistant von Hand löschen.
 
+### Beispiel: Ansteuerung aus dem Haussystem
+
+Ein fertiges Package, das die Anzeigen aus Home Assistant füttert, liegt unter
+[`homeassistant/elli-hmi-automationen.yaml`](homeassistant/elli-hmi-automationen.yaml):
+`L_Car` fadet blau, solange geladen wird, mit der Ladeleistung als
+Geschwindigkeit; `L_Home` zeigt den PV-Status als Dauerfarbe. Es ist als
+Vorlage gedacht — Entitätsnamen und Schwellen gehören angepasst.
+
 ### Ohne Discovery
 
 Für den Fall, dass die Entitäten von Hand gepflegt werden sollen — andere
