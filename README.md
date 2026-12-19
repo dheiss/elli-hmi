@@ -133,8 +133,39 @@ der ESP32-S2 Mini wird direkt mit der Platine verdrahtet.
 
 ### Verdrahtung
 
-**I²C zur HMI-Platine** — der Bus läuft mit **100 kHz**, nicht mit 400 kHz:
-darüber antwortet der OPT3001 auf dieser Platine nicht zuverlässig.
+#### Der originale HMI-Steckverbinder
+
+Die Platine ist über einen sechspoligen Stecker angebunden, der im Original zur
+EVBox-Elektronik führte. Belegung von oben nach unten, mit den Aderfarben des
+Originalkabels:
+
+<img src="doc/hmi-stecker-pinout-notiz.jpeg" width="260" align="right">
+
+| Pin | Signal | Ader |
+|---|---|---|
+| 1 | GND | weiß |
+| 2 | SCL | schwarz |
+| 3 | Vcc | weiß |
+| 4 | Vcc | braun |
+| 5 | SDA | weiß |
+| 6 | GND | rot |
+
+Die Belegung ist besser durchdacht, als sie aussieht: das Kabel besteht aus drei
+verdrillten Paaren, jeweils weiß plus Farbe. **Jede Signalader liegt damit im
+Paar mit einer Masseader** — SCL mit GND, SDA mit GND — und Vcc bekommt zwei
+Adern für den Strom der acht RGB-Module. Wer den Stecker weiterverwendet, erbt
+diese Störfestigkeit; wer neu verdrahtet, sollte sie nachbauen.
+
+<br clear="right">
+
+> **Vor dem Weiterverwenden die Spannung an Vcc messen.** Welchen Pegel die
+> EVBox-Elektronik dort auflegte, ist hier nicht dokumentiert. Der S2 Mini hat
+> getrennte Pins für 5 V und 3V3; 5 V auf den 3V3-Pin zerstört ihn.
+
+#### I²C zur HMI-Platine
+
+Der Bus läuft mit **100 kHz**, nicht mit 400 kHz: darüber antwortet der OPT3001
+auf dieser Platine nicht zuverlässig.
 
 | S2 Mini | HMI-Platine |
 |---|---|
@@ -143,8 +174,9 @@ darüber antwortet der OPT3001 auf dieser Platine nicht zuverlässig.
 | 3V3 | VCC |
 | GND | GND |
 
-**PWM-Abgriff am WARP4**, Stecker P108 der EVSE-v4-Platine, ohne angeschlossene
-LEDs:
+#### PWM-Abgriff am WARP4
+
+Stecker P108 der EVSE-v4-Platine, ohne angeschlossene LEDs:
 
 | P108 | Funktion | S2 Mini |
 |---|---|---|
@@ -159,12 +191,16 @@ Ohne LED ist der Knoten offen, sobald der MOSFET sperrt — der Pull-up gibt ihm
 den High-Pegel. **Das Signal ist dadurch invertiert: LED an = LOW.** Die
 Firmware rechnet das um; alle angezeigten Tastgrade beziehen sich auf die LED.
 
-**RFID-Rückmeldung**: WARP4-Ausgang auf GPIO5. Der Ausgang ist ein Open
+#### RFID-Rückmeldung
+
+WARP4-Ausgang auf GPIO5. Der Ausgang ist ein Open
 Collector auf 3,3 V, zieht also nur nach Masse (Low = aktiv). Ein zusätzlicher
 10-kΩ-Pull-up nach 3V3 ist sinnvoll — die internen des ESP32 sind mit rund
 45 kΩ für eine Leitung im Gehäuse recht weich.
 
-**Stromversorgung**: ein separates 5-V-Hutschienennetzteil im Gehäuse, nicht die
+#### Stromversorgung
+
+Ein separates 5-V-Hutschienennetzteil im Gehäuse, nicht die
 5 V der WARP4-Platine. Masse mit der WARP4 verbinden, am besten sternförmig auf
 den Massepunkt des Netzteils statt in Reihe durchgeschleift.
 
