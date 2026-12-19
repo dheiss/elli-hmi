@@ -876,3 +876,37 @@ Dann ist die Hardware in Ordnung und nur das Diagnoseblinken abgeschaltet:
 `N` schaltet die Anzeige um **und speichert das dauerhaft** -- ein Tastendruck
 beim Ausprobieren reicht also. `B` zeigt den Zustand, und beim Start steht es
 auch im Log.
+
+## Neustartschleife, sobald die HMI-Platine beim Start dranhaengt
+
+**Symptom:** mit angeschlossener Platine startet das Geraet immer wieder neu.
+Steckt man sie erst nach dem Start an und drueckt `s` und `i`, laeuft alles.
+
+Dafuer gibt es zwei Ursachen, und das Startprotokoll (`B`) unterscheidet sie:
+
+### Verlauf zeigt `TWDT` -- Watchdog waehrend des Starts
+
+Der Watchdog wird in `setup()` registriert, aber sonst nur in `loop()`
+gefuettert. Mit angeschlossener Platine dauert der Start deutlich laenger:
+der I2C-Scan geht ueber 126 Adressen, und jede unbelegte laeuft in einen
+Timeout. Dazu Chip- und Sensorinitialisierung. Ueberschreitet das die 30 s,
+startet der Watchdog mitten im Startvorgang neu -- immer wieder.
+
+**Behoben** durch `Watchdog::feed()` an jedem Abschnitt von `setup()` und
+alle 16 Adressen im Scan.
+
+### Verlauf zeigt `BROWN` -- Unterspannung
+
+Dann zieht die Platine beim Einschalten mehr Strom, als die Versorgung
+liefern kann. Das passt zum Symptom: steckt man sie erst nach dem Start an,
+faellt der Einschaltstrom nicht mit dem Hochlauf des ESP32 zusammen.
+
+Gegenmassnahmen: kraeftigeres Netzteil, kuerzeres oder dickeres Kabel,
+Stuetzkondensator an der Platine, und die Sendeleistung unter Anzeige
+begrenzen.
+
+### So liest du es aus
+
+Ohne Platine starten (dann laeuft es), `B` druecken. Der Verlauf zeigt die
+letzten 16 Starts -- die gescheiterten Versuche stehen mit drin, weil das
+Protokoll im NVS liegt und einen Stromausfall uebersteht.

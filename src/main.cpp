@@ -180,6 +180,10 @@ static void i2cScan() {
     Serial.println(F("\nScanne I2C-Bus ..."));
     uint8_t found = 0;
     for (uint8_t a = 1; a < 127; a++) {
+        // Jede nicht belegte Adresse laeuft in einen I2C-Timeout. Bei
+        // schwachen Pull-ups summiert sich das ueber 126 Adressen auf
+        // mehrere Sekunden -- genug, um den Watchdog auszuloesen.
+        if ((a & 0x0F) == 0) Watchdog::feed();
         Wire.beginTransmission(a);
         if (Wire.endTransmission() == 0) {
             Serial.printf("  gefunden: 0x%02X", a);
@@ -803,9 +807,18 @@ void setup() {
     BoardLed::begin();
     BoardLed::set(StatusLed::State::Boot);
 
+    // Der Watchdog laeuft ab hier, wird aber sonst nur in loop() gefuettert.
+    // Mit angeschlossener HMI-Platine dauert der Start deutlich laenger --
+    // der I2C-Scan geht ueber 126 Adressen, dazu Chip- und Sensorinit. Ohne
+    // diese feed()-Aufrufe schlaegt er mitten im Startvorgang zu, und das
+    // Geraet haengt in einer Neustartschleife, sobald die Platine dranhaengt.
+    Watchdog::feed();
     i2cScan();
+    Watchdog::feed();
     initChip();
+    Watchdog::feed();
     initOpt();
+    Watchdog::feed();
 
     if (chipOk) {
         StatusLed::begin(&lp);
@@ -830,10 +843,12 @@ void setup() {
                       Cfg::get().lp5024LogScale ? "an" : "aus");
     }
 
+    Watchdog::feed();
     Net::begin();
     WebPages::begin();      // Routen anmelden, bevor der Server startet
     WebUi::begin();
     MqttClient::begin();
+    Watchdog::feed();
     if (chipOk) dumpRegs();
     help();
 }
