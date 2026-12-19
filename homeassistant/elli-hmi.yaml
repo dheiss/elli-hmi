@@ -8,6 +8,24 @@
 #
 # Danach "Konfiguration neu laden" oder Neustart.
 #
+# ACHTUNG, zwei Einbindungsarten mit unterschiedlichem Dateiaufbau:
+#
+#   packages: !include_dir_named packages
+#       Der Dateiname wird zum Package-Namen. Diese Datei passt so, wie sie
+#       ist -- sie beginnt direkt mit den Integrationen.
+#
+#   packages: !include_dir_merge_named packages
+#       Jede Datei muss SELBST mit einem eindeutigen Schluessel beginnen und
+#       alles darunter einruecken:
+#
+#           elli_hmi:
+#             template:
+#               ...
+#
+#       Ohne diesen Schluessel wird "template" zum Package-Namen und die
+#       Konfiguration schlaegt fehl.
+#
+#
 # ANPASSEN: das Basis-Topic unten muss mit dem übereinstimmen, das in der
 # Weboberfläche der HMI unter MQTT eingetragen ist (Status → Basis-Topic).
 # Hier als Beispiel: warp4/e88i-hmi
