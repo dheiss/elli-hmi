@@ -69,6 +69,13 @@ struct Config {
     // Bricht die Versorgung darunter ein (Unterspannung im Startprotokoll),
     // senkt ein kleinerer Wert die Spitzen deutlich. 0 = volle Leistung.
     uint8_t  wifiTxPowerDbm = 0;       // 0, 8, 11, 13, 15, 17, 19
+
+    // --- Home-Assistant-Discovery (Stufe 7), weiterhin nur anhaengen ---
+    // Ab Werk an: das Geraet ist fuer den Betrieb an einem Haussystem gebaut.
+    // Die Nachrichten liegen unter haPrefix, nicht im eigenen Topic-Baum, und
+    // werden beim Abschalten wieder geloescht.
+    bool     haDiscovery    = true;
+    char     haPrefix[32]   = "homeassistant";
 };
 
 namespace Cfg {

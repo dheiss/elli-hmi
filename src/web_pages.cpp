@@ -134,6 +134,8 @@ static String buildStatus() {
 // ---------------------------------------------------------------------------
 // MQTT
 // ---------------------------------------------------------------------------
+static void checkbox(String &s, const char *label, const char *name, bool on);
+
 static void field(String &s, const char *label, const char *name,
                   const char *value, const char *type = "text", int maxlen = 64) {
     s += F("<label>"); s += label; s += F("</label><input type=\"");
@@ -153,6 +155,15 @@ static String buildMqtt() {
     field(s, "Benutzer (optional)", "u", c.mqttUser, "text", 32);
     s += F("<label>Passwort (leer lassen = unverändert)</label>"
            "<input type=\"password\" name=\"w\" maxlength=\"64\" value=\"\">");
+    s += F("</div><div class=\"c\"><h2>Home Assistant</h2>");
+    checkbox(s, "Entitäten automatisch anmelden (Discovery)", "hd", c.haDiscovery);
+    field(s, "Discovery-Präfix", "hp", c.haPrefix, "text", 31);
+    s += F("<p style=\"font-size:.8rem;color:var(--muted);margin:.7rem 0 0\">"
+           "Legt die Anzeige als eigenes Gerät in Home Assistant an. Das Präfix "
+           "muss sich vom Basis-Topic unterscheiden und mit der Einstellung in "
+           "Home Assistant übereinstimmen. Beim Abschalten oder Ändern werden "
+           "die alten Einträge gelöscht.</p>");
+
     s += F("</div><div class=\"c\"><h2>Topics</h2>");
     field(s, "Basis-Topic", "b", c.mqttBase, "text", 64);
     field(s, "Standard-Gültigkeit in Sekunden (0 = ohne)", "t",
@@ -191,6 +202,19 @@ static void handleMqttSave() {
     // Leeres Passwortfeld laesst das gespeicherte unangetastet
     const String pass = srv.arg("w");
     if (pass.length()) snprintf(c.mqttPass, sizeof(c.mqttPass), "%s", pass.c_str());
+
+    // Discovery: die alten Eintraege muessen weg, BEVOR die neue Einstellung
+    // gilt -- eine retained Nachricht ueberlebt sonst als verwaistes Geraet.
+    // Dafuer wird noch mit dem alten Praefix und der alten Verbindung
+    // abgemeldet.
+    const bool   hdNew   = srv.hasArg("hd");
+    const String hpNew   = srv.arg("hp");
+    const bool   hdWasOn = c.haDiscovery;
+    if (hdWasOn && (!hdNew || hpNew != c.haPrefix))
+        MqttClient::unannounce(c.haPrefix);
+
+    c.haDiscovery = hdNew;
+    if (hpNew.length()) snprintf(c.haPrefix, sizeof(c.haPrefix), "%s", hpNew.c_str());
 
     const bool ok = Cfg::save();
     MqttClient::reconfigure();      // neue Einstellungen sofort anwenden

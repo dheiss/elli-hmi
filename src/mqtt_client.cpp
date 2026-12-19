@@ -7,6 +7,7 @@
 #include "pwm_meter.h"
 #include "charge_mirror.h"
 #include "version.h"
+#include "ha_discovery.h"
 
 #include <WiFi.h>
 #include <PubSubClient.h>
@@ -29,9 +30,15 @@ static int      s_lastError    = 0;
 static char     s_clientId[40] = "";
 
 // --- Topics ---------------------------------------------------------------
-static String topic(const char *suffix) {
+// Basis-Topic ohne Schraegstrich am Ende.
+static String baseTopic() {
     String t = Cfg::get().mqttBase;
-    if (t.length() && t[t.length() - 1] == '/') t.remove(t.length() - 1);
+    while (t.length() && t[t.length() - 1] == '/') t.remove(t.length() - 1);
+    return t;
+}
+
+static String topic(const char *suffix) {
+    String t = baseTopic();
     t += "/";
     t += suffix;
     return t;
@@ -145,7 +152,9 @@ static void connectNow() {
     const Config &c = Cfg::get();
     s_mqtt.setServer(c.mqttHost, c.mqttPort);
     s_mqtt.setCallback(onMessage);
-    s_mqtt.setBufferSize(1024);          // Standard 256 reicht fuer die Statusmeldung nicht
+    // 1 kB reichte fuer die Statusmeldung; die Discovery-Konfigurationen sind
+    // mit Geraeteblock und Templates deutlich groesser.
+    s_mqtt.setBufferSize(2048);
 
     if (s_clientId[0] == '\0')
         snprintf(s_clientId, sizeof(s_clientId), "%s", Cfg::hostname());
@@ -177,7 +186,18 @@ static void connectNow() {
     Serial.printf("[mqtt] abonniert: %s, %s\n",
                   topic("car/set").c_str(), topic("home/set").c_str());
 
+    // Erst anmelden, dann senden: Home Assistant wertet die Statusmeldung
+    // sonst aus, bevor es die Entitaeten kennt, und verwirft sie.
+    HaDiscovery::announce(s_mqtt, baseTopic());
+
     publishStatus();
+}
+
+// Entitaeten abmelden, solange die Verbindung noch steht. Wird von der
+// Weboberflaeche aufgerufen, bevor eine Praefixaenderung gespeichert wird --
+// sonst bleiben die alten retained Nachrichten als verwaistes Geraet stehen.
+void unannounce(const char *prefix) {
+    if (s_mqtt.connected()) HaDiscovery::remove(s_mqtt, prefix);
 }
 
 void begin() {

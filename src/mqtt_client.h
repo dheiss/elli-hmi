@@ -40,4 +40,8 @@ uint32_t    lastErrorCode();
 // Statusmeldung sofort senden (sonst alle 10 s und bei Aenderungen)
 void publishStatus();
 
+// Discovery-Entitaeten unter diesem Praefix abmelden. Vor einer Praefix-
+// aenderung mit dem ALTEN Praefix aufrufen.
+void unannounce(const char *prefix);
+
 } // namespace MqttClient
