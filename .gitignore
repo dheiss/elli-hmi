@@ -10,6 +10,10 @@
 .vscode/ipch/
 .vscode/settings.json
 
+# Python (Build-Skripte)
+__pycache__/
+*.pyc
+
 # Build-Ergebnisse
 *.bin
 *.elf
