@@ -1,0 +1,152 @@
+# Home-Assistant-Package für die HMI-Anzeige einer umgebauten Elli Pro Wallbox
+# ---------------------------------------------------------------------------
+# Ablegen unter  config/packages/elli-hmi.yaml  und in der configuration.yaml
+# einmalig aktivieren:
+#
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Danach "Konfiguration neu laden" oder Neustart.
+#
+# ANPASSEN: das Basis-Topic unten muss mit dem übereinstimmen, das in der
+# Weboberfläche der HMI unter MQTT eingetragen ist (Status → Basis-Topic).
+# Hier als Beispiel: warp4/e88i-hmi
+#
+# Diese Datei ist der Übergang, bis die Firmware selbst MQTT-Discovery
+# beherrscht. Danach entfällt sie ersatzlos.
+
+mqtt:
+  # -------------------------------------------------------------------------
+  # Die beiden frei belegbaren LED-Gruppen
+  # -------------------------------------------------------------------------
+  # Bewusst ohne Helligkeitsregler: die HMI regelt die Helligkeit selbst nach
+  # Umgebungslicht. Ein Helligkeitswert aus HA würde diese Regelung für die
+  # Gruppe dauerhaft übersteuern - das soll eine bewusste Entscheidung sein,
+  # nicht ein Nebeneffekt des Schiebereglers. Wer es doch will, nimmt den
+  # number-Eintrag weiter unten.
+  light:
+    - name: "Wallbox Anzeige Auto"
+      unique_id: elli_hmi_l_car
+      schema: template
+      state_topic: "warp4/e88i-hmi/status"
+      command_topic: "warp4/e88i-hmi/car/set"
+      availability_topic: "warp4/e88i-hmi/available"
+      payload_available: "online"
+      payload_not_available: "offline"
+      command_on_template: >-
+        {"r":{{ red | default(255) }},
+         "g":{{ green | default(255) }},
+         "b":{{ blue | default(255) }}}
+      command_off_template: '{"off":true}'
+      state_template: >-
+        {{ 'on' if (value_json.L_Car.r | int(0)
+                  + value_json.L_Car.g | int(0)
+                  + value_json.L_Car.b | int(0)) > 0 else 'off' }}
+      red_template: "{{ value_json.L_Car.r }}"
+      green_template: "{{ value_json.L_Car.g }}"
+      blue_template: "{{ value_json.L_Car.b }}"
+
+    - name: "Wallbox Anzeige Haus"
+      unique_id: elli_hmi_l_home
+      schema: template
+      state_topic: "warp4/e88i-hmi/status"
+      command_topic: "warp4/e88i-hmi/home/set"
+      availability_topic: "warp4/e88i-hmi/available"
+      payload_available: "online"
+      payload_not_available: "offline"
+      command_on_template: >-
+        {"r":{{ red | default(255) }},
+         "g":{{ green | default(255) }},
+         "b":{{ blue | default(255) }}}
+      command_off_template: '{"off":true}'
+      state_template: >-
+        {{ 'on' if (value_json.L_Home.r | int(0)
+                  + value_json.L_Home.g | int(0)
+                  + value_json.L_Home.b | int(0)) > 0 else 'off' }}
+      red_template: "{{ value_json.L_Home.r }}"
+      green_template: "{{ value_json.L_Home.g }}"
+      blue_template: "{{ value_json.L_Home.b }}"
+
+  # -------------------------------------------------------------------------
+  # Messwerte und Zustand
+  # -------------------------------------------------------------------------
+  sensor:
+    - name: "Wallbox Umgebungslicht"
+      unique_id: elli_hmi_lux
+      state_topic: "warp4/e88i-hmi/status"
+      availability_topic: "warp4/e88i-hmi/available"
+      payload_available: "online"
+      payload_not_available: "offline"
+      value_template: "{{ value_json.lux }}"
+      unit_of_measurement: "lx"
+      device_class: illuminance
+      state_class: measurement
+
+    - name: "Wallbox Anzeigehelligkeit"
+      unique_id: elli_hmi_brightness
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: "{{ value_json.brightness }}"
+      unit_of_measurement: "/255"
+      state_class: measurement
+      entity_category: diagnostic
+
+    - name: "Wallbox HMI Signal"
+      unique_id: elli_hmi_rssi
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: "{{ value_json.rssi }}"
+      unit_of_measurement: "dBm"
+      device_class: signal_strength
+      state_class: measurement
+      entity_category: diagnostic
+
+    - name: "Wallbox HMI Firmware"
+      unique_id: elli_hmi_fw
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: "{{ value_json.fw }}"
+      entity_category: diagnostic
+
+    - name: "Wallbox HMI Laufzeit"
+      unique_id: elli_hmi_uptime
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: "{{ value_json.uptime }}"
+      unit_of_measurement: "s"
+      device_class: duration
+      state_class: total_increasing
+      entity_category: diagnostic
+
+    # Die gespiegelte Ladeanzeige der WARP4 als Farbwert. Nützlich als
+    # unabhängiger zweiter Kanal: er kommt aus der Messung der LED-Ausgänge
+    # und nicht aus der API der WARP4.
+    - name: "Wallbox Ladeanzeige Farbe"
+      unique_id: elli_hmi_charge_rgb
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: >-
+        {{ '#%02X%02X%02X' | format(value_json.charge.r | int(0),
+                                    value_json.charge.g | int(0),
+                                    value_json.charge.b | int(0)) }}
+      icon: mdi:palette
+
+  binary_sensor:
+    - name: "Wallbox Ladeanzeige aktiv"
+      unique_id: elli_hmi_charge_active
+      state_topic: "warp4/e88i-hmi/status"
+      availability_topic: "warp4/e88i-hmi/available"
+      payload_available: "online"
+      payload_not_available: "offline"
+      value_template: "{{ 'ON' if value_json.charge_active else 'OFF' }}"
+      device_class: light
+
+    - name: "Wallbox Ladeanzeige blinkt"
+      unique_id: elli_hmi_charge_blinking
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: "{{ 'ON' if value_json.charge_blinking else 'OFF' }}"
+      entity_category: diagnostic
+
+    - name: "Wallbox RFID-Anzeige"
+      unique_id: elli_hmi_rfid
+      state_topic: "warp4/e88i-hmi/status"
+      value_template: >-
+        {{ 'ON' if (value_json.L_RFID.r | int(0)
+                  + value_json.L_RFID.g | int(0)
+                  + value_json.L_RFID.b | int(0)) > 0 else 'OFF' }}
+      device_class: light

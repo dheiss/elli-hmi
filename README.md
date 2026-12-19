@@ -304,6 +304,11 @@ wird die Gruppe dunkel und die Helligkeitsübersteuerung freigegeben.
 <Basis>/status      Sammelmeldung, retained, alle 10 s
 ```
 
+Ein fertiges Home-Assistant-Package mit Lichtern, Sensoren und
+Verfügbarkeitsanzeige liegt unter
+[`homeassistant/elli-hmi.yaml`](homeassistant/elli-hmi.yaml). Es ist der
+Übergang, bis die Firmware MQTT-Discovery selbst beherrscht.
+
 Die Statusmeldung enthält den aus den PWM-Eingängen gespiegelten Ladezustand
 (`charge` als RGB, `charge_active` bei erkanntem Blinken), die Farben aller vier
 Gruppen samt Restgültigkeit, Lux, Helligkeit, RSSI, IP, Laufzeit und die
