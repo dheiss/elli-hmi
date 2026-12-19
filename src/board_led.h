@@ -29,6 +29,11 @@ bool enabled();
 void setEnabled(bool on);       // speichert die Wahl in der Konfiguration
 
 const char *patternText();      // Klartext des aktuellen Musters
+
+// Steuert den Pin direkt an, an Muster und Konfiguration vorbei: HIGH, LOW,
+// dann schnelles Blinken. Klaert, ob der GPIO stimmt und ob die LED
+// invertiert angeschlossen ist. Blockiert etwa sechs Sekunden.
+void selfTest();
 void printState();
 
 } // namespace BoardLed

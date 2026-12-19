@@ -160,6 +160,7 @@ static void help() {
     Serial.println(F("  T  RFID-Anzeige 10 s erzwingen (Test ohne WARP4)"));
     Serial.println(F("  B  Onboard-LED: Zustand anzeigen"));
     Serial.println(F("  N  Onboard-LED an/aus"));
+    Serial.println(F("  O  Onboard-LED: Selbsttest (HIGH/LOW/Blinken)"));
     Serial.println(F("  S  Startprotokoll leeren"));
     Serial.println(F("  q  Ladezustandsspiegelung an/aus"));
     Serial.println(F("  x  --- (siehe oben)  |  L  Log_Scale_EN umschalten"));
@@ -844,7 +845,8 @@ void loop() {
                        c != 'u' && c != 't' && c != 'z' &&
                        c != 'v' && c != 'f' && c != 'j' &&
                        c != 'k' && c != 'q' && c != 'L' &&
-                       c != 'R' && c != 'T' && c != 'B' && c != 'N' && c != 'S') {
+                       c != 'R' && c != 'T' && c != 'B' && c != 'N' && c != 'S' &&
+                       c != 'O') {
             Serial.println(F("Chip nicht bereit -- erst 's' (Scan) und 'i' (Init)."));
             return;
         }
@@ -899,6 +901,7 @@ void loop() {
             case 'T': RfidInput::forceActive(true, 10000); break;
             case 'B': BoardLed::printState(); Watchdog::printState(); break;
             case 'N': BoardLed::setEnabled(!BoardLed::enabled()); break;
+            case 'O': BoardLed::selfTest(); Watchdog::feed(); break;
             case 'S': Watchdog::clearHistory(); break;
             case 'q': ChargeMirror::setEnabled(!ChargeMirror::enabled()); break;
             case 'L': {

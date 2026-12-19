@@ -101,6 +101,7 @@ Adressen: 0x28 bis 0x2B je nach ADDR0/ADDR1, dazu die Broadcast-Adresse 0x0C,
 | `B` | **Onboard-LED** - Zustand und Watchdog anzeigen |
 | `N` | Onboard-LED an/aus |
 | `S` | Startprotokoll leeren |
+| `O` | Onboard-LED: Selbsttest (HIGH / LOW / Blinken) |
 | `m` | **PWM-Messung** — Duty und Frequenz aller drei Kanäle |
 | `b` | Blinkmuster über 5 s analysieren |
 | `n` | laufende Anzeige der Tastgrade |
@@ -689,7 +690,7 @@ nicht erreichbar ist.
 
 | Muster | Bedeutung |
 |---|---|
-| alle 3 s ein kurzer Blitz | **Normalbetrieb (Herzschlag)** |
+| alle 3 s ein Blitz von 120 ms | **Normalbetrieb (Herzschlag)** |
 | Dauerlicht | Start, noch in `setup()` |
 | schnelles Blinken, etwa 2 Hz | verbindet sich mit dem WLAN |
 | 2x blitzen, dann Pause | Access Point offen, Konfiguration noetig |
@@ -715,6 +716,25 @@ haengt also beim Initialisieren von I2C, WLAN oder Dateisystem.
 Einstellbar unter Anzeige: abschalten, anderer GPIO, invertierte Polaritaet
 fuer Boards, deren LED gegen 3V3 haengt. Eine Aenderung des GPIO wirkt erst
 nach einem Neustart.
+
+### Wenn die LED gar nicht leuchtet
+
+`O` auf der Konsole steuert den Pin direkt an, an Muster und Konfiguration
+vorbei: zwei Sekunden HIGH, zwei Sekunden LOW, dann schnelles Blinken. Daraus
+laesst sich ablesen, woran es liegt:
+
+| Beobachtung | Ursache |
+|---|---|
+| bei HIGH an | alles richtig, `boardLedInvert` aus lassen |
+| bei LOW an | LED haengt gegen 3V3 -> unter Anzeige "invertiert" setzen |
+| nur das Blinken sichtbar | Pin stimmt, Polaritaet unklar |
+| gar nichts | falscher GPIO oder LED defekt |
+
+Beim LOLIN S2 Mini ist GPIO15 richtig: die Variant-Datei des Arduino-Cores
+definiert `LED_BUILTIN = 15`.
+
+Der Herzschlag war anfangs auf 40 ms eingestellt und damit bei Tageslicht
+praktisch unsichtbar -- 1,3 % Einschaltdauer. Jetzt sind es 120 ms.
 
 ## Startprotokoll: Diagnose ohne seriellen Monitor
 
