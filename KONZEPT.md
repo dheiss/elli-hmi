@@ -1,228 +1,164 @@
-# Konzept: HMI-Platine als Anzeigeeinheit für WARP4
+# Konzept
 
-Umbau einer Elli Pro Wallbox: die originale HMI-Platine (EVBox „ACWB HMI",
-6906-2001-6100) bleibt im Gehäuse, dahinter kommt WARP4-Hardware von
-Tinkerforge. Ein ESP32-S2 Mini auf der HMI-Platine übernimmt die Anzeige.
+Die Architekturentscheidungen hinter [elli-hmi](README.md) und warum sie so
+ausgefallen sind. Was das Projekt *tut*, steht im README; hier steht, *warum*
+es das so tut.
 
 ## 1. Rollen
 
 | Beteiligter | Rolle |
 |---|---|
 | WARP4 | lädt, regelt, signalisiert seinen Zustand über die drei LED-PWM-Ausgänge am Front Connector |
-| ESP32-S2 | spiegelt diese PWM auf L_Charge, nimmt MQTT für L_Car/L_Home, liest den RFID-GPIO, regelt die Gesamthelligkeit nach Umgebungslicht, bietet Web-UI |
-| Energiemanager | setzt L_Car und L_Home über MQTT |
-| HMI-Platine | LP5024 mit 8 RGB-Modulen, OPT3001-Lichtsensor, NFC-Antenne |
+| ESP32-S2 | spiegelt diese PWM auf `L_Charge`, nimmt MQTT für `L_Car`/`L_Home`, liest den RFID-GPIO, regelt die Helligkeit, bietet die Weboberfläche |
+| Energiemanager | setzt `L_Car` und `L_Home` über MQTT |
+| HMI-Platine | LP5024 mit acht RGB-Modulen, OPT3001-Lichtsensor, NFC-Antenne |
 
-Der ESP32 ist bewusst **nur Anzeige**, er greift nicht in die Ladesteuerung
-ein. Das hält die sicherheitsrelevante Funktion vollständig im WARP4.
+Der ESP32 ist bewusst **nur Anzeige**. Er greift nicht in die Ladesteuerung
+ein, und die Abgriffe an der WARP4 sind rein lesend. Das hält die
+sicherheitsrelevante Funktion vollständig im WARP4 — der einzige Fehler, den
+diese Firmware verursachen kann, ist eine falsche Farbe.
 
-## 2. LED-Gruppen
+## 2. Spiegeln statt dekodieren
 
-Bereits umgesetzt in `src/led_groups.*`:
+Die zentrale Entscheidung für `L_Charge`: **nicht das Blinkmuster dekodieren,
+sondern den Tastgrad laufend mitschreiben.**
 
-| Gruppe | Module | Quelle |
-|---|---|---|
-| L_Charge | LED7 + LED0 | PWM-Eingänge vom Front Connector |
-| L_Car | LED5 + LED1 | MQTT |
-| L_Home | LED6 + LED2 | MQTT |
-| L_RFID | LED3 + LED4 | GPIO-Eingang |
+Der naheliegende Weg wäre gewesen, die WARP4-Zustände zu kennen — lädt,
+wartet, Fehler — und daraus eigene Anzeigen zu bauen. Das hätte bedeutet, jede
+Änderung der WARP4-Firmware nachzuziehen, und bei jedem unbekannten Muster
+stünde die Anzeige falsch.
 
-Farbe und Helligkeit sind getrennt: die Gruppen schreiben nur `OUTx_COLOR`,
-die Umgebungslichtregelung nur `LEDx_BRIGHTNESS`. Beides sind im LP5024
-eigene Registersätze, sie stören sich also nicht.
+Stattdessen misst der ESP32 den Tastgrad der drei Kanäle und gibt ihn aus.
+Blinken, Flackern und Atmen entstehen dabei von selbst, ohne dass die Firmware
+wissen muss, was sie gerade anzeigt. Eine neue WARP4-Firmware mit neuen Mustern
+funktioniert ohne Änderung hier.
 
-## 3. Pinbelegung
+Der Preis: die Farbe muss durch die CIE-Kennlinie zurückgerechnet werden, weil
+der WARP4 nicht den RGB-Wert ins PWM-Register schreibt (siehe
+[HINTERGRUND.md](HINTERGRUND.md#cie-rückrechnung)). Das ist eine Formel, keine
+Pflege.
+
+## 3. Farbe und Helligkeit getrennt halten
+
+Im LP5024 sind `OUTx_COLOR` und `LEDx_BRIGHTNESS` eigene Registersätze. Die
+Firmware nutzt das als Architekturgrenze: **die Gruppen schreiben nur Farbe,
+die Umgebungslichtregelung nur Helligkeit.**
+
+Dadurch brauchen die beiden nichts voneinander zu wissen. Die Regelung kann
+jederzeit nachführen, ohne eine laufende Blinkphase zu stören, und ein
+MQTT-Befehl kann die Farbe setzen, ohne die Helligkeit zu kennen. Die einzige
+Ausnahme ist das optionale Feld `brightness` im MQTT-Befehl, das die Regelung
+für genau eine Gruppe übersteuert.
+
+Die vier Gruppen in `src/led_groups.*` sind die zweite Grenze: der Rest der
+Firmware kennt keine Einzelmodule. Welches LED-Paar zu welcher Gruppe gehört,
+steht an genau einer Stelle.
+
+## 4. Pinbelegung
 
 | GPIO | Funktion |
 |---|---|
-| 33 / 35 | I²C SDA / SCL (LP5024 auf 0x29, OPT3001 auf 0x44), 100 kHz |
-| 1 / 2 / 3 | PWM-Eingänge rot / grün / blau vom Front Connector, je 10 kΩ nach 3V3 |
-| 5 | RFID-Eingang (Vorschlag), mit Pulldown |
-| 0 | BOOT-Taster, doppelt genutzt als Werksreset (lange gedrückt beim Start) |
-| 15 | Onboard-LED, Statusanzeige während des Bootens |
+| 33 / 35 | I²C SDA / SCL, 100 kHz |
+| 1 / 2 / 3 | PWM-Eingänge rot / grün / blau vom Front Connector |
+| 5 | RFID-Eingang, Open Collector, Low = aktiv |
+| 0 | BOOT-Taster, doppelt genutzt als Werksreset |
+| 15 | Onboard-LED |
 
-## 4. L_Charge: Spiegelung der WARP4-Anzeige
+## 5. MQTT-Schema
 
-Der naheliegende Weg ist auch der beste: **nicht das Blinkmuster dekodieren,
-sondern den Tastgrad laufend mitschreiben.** Wenn der ESP32 alle 20 ms misst
-und sofort auf L_Charge ausgibt, entstehen Blinken, Flackern und Atmen von
-selbst — ohne dass die Firmware wissen muss, was sie gerade anzeigt. Das ist
-robust gegen jede künftige Änderung der WARP4-Firmware.
+**Ein Topic je Gruppe**, nicht ein gemeinsames. Dadurch kann der
+Energiemanager unabhängig publizieren, und Retained Messages funktionieren pro
+Gruppe — bei einem gemeinsamen Topic würde eine Retained Message immer beide
+Gruppen setzen.
 
-Eine Feinheit: der WARP4 rechnet den RGB-Wert über eine **CIE1931-Tabelle**
-in den Tastgrad um, die Zuordnung ist also nicht linear. Um die Originalfarbe
-zu treffen, muss der ESP32 diese Kennlinie umkehren. Analytisch statt per
-Tabelle:
+**Gültigkeitsdauer (`ttl`) ist Teil des Schemas, nicht Beiwerk.** Ohne sie
+zeigt die Wallbox nach einem Ausfall des Energiemanagers tagelang einen
+Zustand an, den es nicht mehr gibt. Eine Anzeige, der man nicht trauen kann,
+ist schlechter als eine dunkle.
 
-```
-Y  = duty                                  // 0..1
-L* = (Y <= 0.008856) ? Y * 903.3 : 116 * cbrt(Y) - 16
-rgb = L* / 100 * 255
-```
+**Die Statusausgabe ist der eigentliche Mehrwert des Umbaus.** Der ESP32 misst
+ohnehin die Ladezustandsanzeige der WARP4 — also veröffentlicht er sie. Das
+Haussystem bekommt den Ladezustand damit als zweiten, unabhängigen Kanal, ohne
+die WARP4 selbst abzufragen. Wenn deren API einmal nicht antwortet, steht die
+Information trotzdem.
 
-Das ist die Standard-CIE-Helligkeitsfunktion, dieselbe, aus der die Tabelle im
-WARP4-Quelltext erzeugt wurde. Geprüft: Index 1 → 28, Index 10 → 285,
-Index 255 → 65535, deckt sich mit `led_cie1931[]`.
+Das vollständige Schema steht im [README](README.md#mqtt-schnittstelle).
 
-Ob der LP5024 die Farbe danach nochmals logarithmisch verbiegt, hängt an
-`Log_Scale_EN`. Für die Farbmischung würde ich **linear** fahren
-(`setLogScale(false)`) und die Wahrnehmungskorrektur allein über die
-CIE-Rückrechnung machen — sonst wirkt zweimal derselbe Effekt.
-
-## 5. MQTT-Schema (Vorschlag)
-
-Basis-Topic konfigurierbar, Vorgabe `wallbox/hmi`.
-
-**Eingänge, je Gruppe ein Topic** — sauberer als ein gemeinsames, weil der
-Energiemanager dann unabhängig publizieren kann und Retained Messages pro
-Gruppe funktionieren:
-
-```
-wallbox/hmi/car/set     {"r":0,"g":255,"b":0}
-wallbox/hmi/home/set    {"r":255,"g":120,"b":0}
-```
-
-Sinnvolle Erweiterungen im selben JSON, alle optional:
-
-```
-{"r":0,"g":255,"b":0,"blink":500,"brightness":180,"ttl":300}
-```
-
-`blink` in Millisekunden (0 = dauerhaft), `brightness` überschreibt die
-Automatik für diese Gruppe, `ttl` in Sekunden — danach fällt die Gruppe auf
-eine definierte Ausfallfarbe zurück. Das `ttl` halte ich für wichtig: ohne das
-zeigt die Wallbox nach einem Absturz des Energiemanagers tagelang einen
-veralteten Zustand an.
-
-**Ausgänge**, damit der Energiemanager den WARP4-Zustand mitbekommt, ohne ihn
-selbst abzufragen:
-
-```
-wallbox/hmi/status      {"charge":{"r":..,"g":..,"b":..},"blinking":true,
-                         "lux":312.5,"brightness":95,"rfid":false,
-                         "rssi":-62,"uptime":48213,"ip":"..."}
-wallbox/hmi/available   "online" / "offline"   (retained, Last Will)
-```
-
-Das ist der eigentliche Mehrwert des Umbaus: der ESP32 misst ohnehin die
-Ladezustandsanzeige des WARP4 und kann sie als zweiten, unabhängigen
-Statuskanal veröffentlichen.
-
-## 6. Weboberfläche
-
-Vorbild Tasmota: eine Seite, große Schaltflächen, kein Framework, alles im
-Flash. Menüpunkte wie gewünscht:
-
-- **Status** — Gruppenfarben als Farbfelder, Lux, geregelte Helligkeit, MQTT-
-  Verbindung, Chip-ID, MAC, IP, RSSI, Laufzeit
-- **MQTT** — Server, Port, Benutzer, Passwort, Basis-Topic, Client-ID
-- **Test** — dieselben Routinen wie auf der seriellen Konsole
-- **Konfiguration** — WLAN, Helligkeitskennlinie, GPIO-Zuordnung
-- **Firmware-Update** — Datei-Upload, siehe unten
-
-### Bibliotheken
-
-Ich würde bewusst **minimal** bleiben, nach den Erfahrungen mit der Toolchain:
+## 6. Abhängigkeiten minimal halten
 
 | Zweck | Wahl | Begründung |
 |---|---|---|
-| Webserver | `WebServer` (im Core enthalten) | keine Zusatzabhängigkeit; die Handler sind kurz genug |
-| AP-Portal | `DNSServer` + `WiFi` (im Core) | statt WiFiManager, dadurch einheitliches Aussehen und keine Fremdbibliothek |
+| Webserver | `WebServer` (im Core) | keine Zusatzabhängigkeit, die Handler sind kurz genug |
+| AP-Portal | `DNSServer` + `WiFi` (im Core) | statt WiFiManager: einheitliches Aussehen, keine Fremdbibliothek |
 | MQTT | PubSubClient | klein, stabil, seit Jahren unverändert |
 | JSON | ArduinoJson v7 | Standard |
 | Speicher | `Preferences` (NVS, im Core) | kein Dateisystem nötig |
 
-Damit hängt das Projekt an genau zwei externen Bibliotheken.
+Damit hängt das Projekt an genau **zwei** externen Bibliotheken. Nach den
+Erfahrungen mit der Toolchain war das eine bewusste Entscheidung: jede weitere
+Abhängigkeit ist eine weitere Stelle, an der ein Build in zwei Jahren nicht
+mehr durchläuft.
 
-**Wichtig:** der ESP32-S2 ist ein **Einkerner**. Blockierende Web-Handler
-halten die LED-Aktualisierung an. Alle Handler müssen daher kurz sein, und die
-LED-Schleife läuft nicht-blockierend in `loop()`.
+**Der ESP32-S2 ist ein Einkerner.** Blockierende Web-Handler halten die
+LED-Aktualisierung an. Alle Handler sind deshalb kurz, die LED-Schleife läuft
+nicht-blockierend in `loop()`, und längere Testroutinen laufen über einen
+Auftragspuffer statt im Handler.
 
-## 7. WLAN-Einrichtung
+## 7. Diagnose ohne Werkzeug
 
-Übliches Vorgehen, selbst gebaut statt WiFiManager:
+Sobald die Platine hinter der Frontblende sitzt, gibt es keinen seriellen
+Monitor mehr — am Netzteil gibt es nicht einmal einen USB-Host. Das hat drei
+Entwurfsentscheidungen erzwungen:
 
-1. Beim Start Verbindung mit gespeicherten Zugangsdaten, 20 s Zeitlimit.
-2. Scheitert das, öffnet der ESP32 einen Access Point `WARP-HMI-XXXXXX` mit
-   Captive Portal (DNS-Wildcard auf die eigene IP).
-3. Die Portalseite listet gefundene Netze mit Signalstärke und Verschlüsselung,
-   Passworteingabe, Speichern, Neustart.
-4. Während des AP-Betriebs zeigen die LEDs ein eindeutiges Muster.
-5. Werksreset über den BOOT-Taster: beim Einschalten gedrückt halten.
+**Betriebszustände auf `L_Home`.** Die Gruppe kommt im Normalbetrieb vom
+Energiemanager und ist bei dessen Ausfall ohnehin frei. Kein WLAN, Portal
+aktiv, Update läuft — alles sichtbar, ohne das Gehäuse zu öffnen. Die
+Betriebsanzeige hat Vorrang; fällt sie in den Normalbetrieb zurück, wird der
+zuletzt empfangene MQTT-Zustand wiederhergestellt.
 
-Der Punkt 4 ist wichtiger, als er klingt: sobald die Platine im Gehäuse sitzt,
-ist die LED-Anzeige die einzige Rückmeldung, die du ohne Werkzeug bekommst.
+**Die Onboard-LED als zweite, unabhängige Anzeige.** Sie hängt direkt am
+Prozessor und zeigt auch dann noch etwas, wenn der I²C-Bus hängt oder die
+HMI-Platine gar nicht erreichbar ist. Der Herzschlag aus `loop()` ist dabei
+das Wichtigste: bleibt er stehen, hängt die Firmware.
 
-## 8. Weitere Vorschläge
+**Das Startprotokoll im NVS.** Die letzten 16 Neustartgründe, in einem eigenen
+Namespace, der einen Werksreset übersteht. Damit lässt sich nachträglich
+feststellen, was passiert ist, während niemand zugesehen hat — und vor allem,
+ob es überhaupt die Firmware war.
 
-Nach Nutzen sortiert.
+## 8. Selbstheilung
 
-**OTA-Update.** Das Wichtigste auf dieser Liste. Sobald die Platine hinter der
-Frontblende sitzt, willst du nicht für jede Änderung das Gehäuse öffnen.
-`Update.h` ist im Core enthalten, ein Datei-Upload über die Weboberfläche
-reicht völlig.
+Ein Ladepunkt läuft monatelang durch; jeder Handgriff, der sich vermeiden
+lässt, ist einer zu viel. Deshalb heilen WLAN, MQTT und I²C-Bus sich selbst,
+alle mit ansteigender Wartezeit statt mit festen Intervallen.
 
-**Statusmuster für Betriebszustände.** Definierte Anzeigen für: kein WLAN, kein
-MQTT, AP-Modus aktiv, Firmware-Update läuft. Am besten auf L_Home, weil die
-Gruppe im Normalbetrieb ohnehin vom Energiemanager kommt und bei dessen
-Ausfall frei ist.
+Der I²C-Teil kam spät dazu und aus einem konkreten Anlass: bricht die
+Versorgung mitten in einer Übertragung weg, hält der Slave danach SDA auf
+Masse, und ein Neustart des ESP32 allein befreit den Bus nicht — er setzt den
+Slave ja nicht zurück. Ohne Bus-Recovery blieb nur, die Platine von Hand neu zu
+initialisieren.
 
-**Watchdog und Selbstheilung.** Reconnect-Logik mit ansteigenden Wartezeiten
-für WLAN und MQTT, Task-Watchdog aktiv. Ein Ladepunkt läuft monatelang
-durch, da zählt jeder vermiedene Handgriff.
+## 9. Was bewusst nicht umgesetzt ist
 
-**Home-Assistant-Discovery.** Wenn der Energiemanager oder das Haussystem
-darauf hört, registrieren sich Lichtsensor, RFID-Eingang und der
-Ladezustand automatisch als Entitäten. Kostet etwa 60 Zeilen.
-
-**Nachtabsenkung mit Zeitbezug.** Die Lichtregelung macht das Meiste, aber ein
-harter Deckel zwischen 22 und 6 Uhr verhindert, dass die Wallbox bei
-eingeschalteter Außenbeleuchtung die halbe Nacht hell leuchtet. Zeit per NTP.
-
-**mDNS.** `warp-hmi.local` statt IP-Adresse suchen.
-
-**Der NFC-Bereich.** Die HMI-Platine hat eine NFC-Antenne, aber am I²C-Bus
-hängt kein Leser — der saß offenbar an einem anderen Bus oder wurde nicht
-bestückt. Wenn du RFID über den WARP4 machst, ist das egal. Falls du die
-Antenne doch nutzen willst, wäre zu prüfen, wohin ihre beiden Leitungen
-führen; ein Leser-IC ließe sich am selben I²C-Bus nachrüsten.
-
-**Der zweite Sechspoler.** Weiterhin unidentifiziert, hängt nicht am I²C-Bus.
-Vermutlich ein Spannungsregler oder ein Lastschalter für die LED-Versorgung.
-Für den Umbau ohne Bedeutung, solange die 5 V stehen.
-
-## 9. Offene Punkte
-
-Dinge, bei denen ich eine Annahme getroffen habe:
-
-Alle geklärt:
-
-1. **RFID-GPIO**: GPIO5, 3,3 V als **Open Collector** — Low = ein, High = aus.
-   Also interner Pull-up und invertierte Auswertung (`rfidActiveLow`).
-2. **Blinkfrequenz L_RFID**: 4 Hz, also 125 ms je Farbe, weiß/blau.
-3. **MQTT-Topics**: getrennt je Gruppe.
-4. **Ausfallverhalten**: nach Ablauf von `ttl` oder bei MQTT-Verlust werden
-   L_Car und L_Home dunkel geschaltet.
-5. **Stromversorgung**: separates Hutschienennetzteil 5 V / 1 A im Gehäuse.
-6. **Gemeinsame Masse**: vorhanden.
-
-Offen bleibt nur: der Passwortschutz der Weboberfläche entfällt (eigenes
-VLAN), die Gruppenzuordnung bleibt fest verdrahtet, der NFC-Bereich bleibt
-vorerst unbeachtet.
-
-## 10. Umsetzung in Stufen
-
-Jede Stufe ist für sich lauffähig und testbar.
-
-| Stufe | Inhalt |
+| Entscheidung | Begründung |
 |---|---|
-| 1 | **erledigt** — Konfigurationsspeicher (NVS), WLAN mit AP-Portal, mDNS, OTA, Statusmuster |
-| 2 | **erledigt** — Weboberfläche: Status, MQTT-Konfiguration, Test |
-| 3 | **erledigt** — MQTT: Eingänge für L_Car / L_Home, Statusausgabe, Last Will |
-| 4 | **erledigt** — L_Charge aus den PWM-Eingängen mit CIE-Rückrechnung |
-| 5 | **erledigt** - L_RFID über GPIO, Nachtabsenkung mit NTP, Seite Anzeige |
-| 6 | Watchdog **erledigt**; offen: Home-Assistant-Discovery |
+| **Kein Passwortschutz der Weboberfläche** | läuft in einem eigenen VLAN; ein Passwort im Klartext-HTTP wäre Scheinsicherheit |
+| **Gruppenzuordnung fest verdrahtet** | sie folgt der Bestückung der Platine und ändert sich nicht |
+| **NFC-Bereich ungenutzt** | am I²C-Bus hängt kein Leser; RFID läuft über die WARP4 |
+| **Blinkmuster werden nicht dekodiert** | siehe Abschnitt 2 |
 
-Das aktuelle Testprogramm bleibt dabei erhalten: die seriellen Befehle sind
-zur Fehlersuche zu nützlich, um sie wegzuwerfen. Sie wandern in ein eigenes
-Modul und die Web-Testseite ruft dieselben Funktionen auf.
+## 10. Umsetzungsstand
+
+| Stufe | Inhalt | Stand |
+|---|---|---|
+| 1 | Konfigurationsspeicher, WLAN mit AP-Portal, mDNS, OTA, Statusmuster | erledigt |
+| 2 | Weboberfläche: Status, MQTT-Konfiguration, Test | erledigt |
+| 3 | MQTT: Eingänge für `L_Car`/`L_Home`, Statusausgabe, Last Will | erledigt |
+| 4 | `L_Charge` aus den PWM-Eingängen mit CIE-Rückrechnung | erledigt |
+| 5 | `L_RFID` über GPIO, Nachtabsenkung mit NTP, Seite *Anzeige* | erledigt |
+| 6 | Watchdog, Startprotokoll, Selbstheilung des I²C-Busses | erledigt |
+| 7 | Home-Assistant-Discovery | offen |
+
+Das serielle Testmenü ist dabei absichtlich erhalten geblieben: zur
+Fehlersuche an der Hardware ist es zu nützlich, um es wegzuwerfen. Die
+Web-Testseite ruft dieselben Funktionen auf.
