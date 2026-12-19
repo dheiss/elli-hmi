@@ -281,12 +281,14 @@ Basis-Topic konfigurierbar, im Folgenden `<Basis>`.
 ```
 <Basis>/car/set     {"r":0,"g":255,"b":0}
 <Basis>/home/set    {"r":255,"g":120,"b":0,"blink":500,"brightness":180,"ttl":300}
+<Basis>/car/set     {"r":0,"g":0,"b":255,"fade":2000}
 ```
 
 | Feld | Bedeutung |
 |---|---|
 | `r`,`g`,`b` | Farbe, 0…255 |
 | `blink` | Halbperiode in Millisekunden, 0 oder fehlend = Dauerlicht |
+| `fade` | Dauer eines vollen Auf- und Abblendzyklus in Millisekunden, mindestens 200; hat Vorrang vor `blink` |
 | `brightness` | übersteuert die Umgebungslichtregelung **nur für diese Gruppe** |
 | `ttl` | Gültigkeit in Sekunden; fehlt das Feld, gilt die Vorgabe aus der Weboberfläche |
 

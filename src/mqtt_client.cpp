@@ -86,6 +86,10 @@ static void applyPayload(LedGroups::Group grp, const char *json, unsigned len) {
     cmd.b = (uint8_t)constrain((int)(doc["b"] | 0), 0, 255);
     cmd.blinkMs = (uint16_t)constrain((int)(doc["blink"] | 0), 0, 60000);
 
+    // Unter 200 ms ist kein Fade mehr erkennbar, sondern Flackern.
+    cmd.fadeMs  = (uint16_t)constrain((int)(doc["fade"] | 0), 0, 60000);
+    if (cmd.fadeMs && cmd.fadeMs < 200) cmd.fadeMs = 200;
+
     if (doc["brightness"].is<int>())
         cmd.brightness = (int16_t)constrain((int)doc["brightness"].as<int>(), 0, 255);
 
@@ -124,12 +128,25 @@ void publishStatus() {
 
     for (uint8_t i = 0; i < LedGroups::COUNT; i++) {
         const LedGroups::Group g = (LedGroups::Group)i;
-        const LedGroups::Rgb   c = LedGroups::color(g);
         JsonObject o = doc[LedGroups::name(g)].to<JsonObject>();
-        o["r"] = c.r; o["g"] = c.g; o["b"] = c.b;
+
         if (Display::hasCommand(g)) {
+            // Die BEFOHLENE Farbe melden, nicht die gerade leuchtende: beim
+            // Faden und Blinken ist letztere ein Momentwert, und Home
+            // Assistant wuerde die Lampe dauernd flackern sehen und beim
+            // Dunkelpunkt sogar als ausgeschaltet.
+            const Display::Command &cmd = Display::command(g);
+            o["r"] = cmd.r; o["g"] = cmd.g; o["b"] = cmd.b;
+
             const uint32_t left = Display::secondsLeft(g);
-            if (left) o["ttl"] = left;
+            if (left)          o["ttl"]   = left;
+            if (cmd.fadeMs)    o["fade"]  = cmd.fadeMs;
+            if (cmd.blinkMs)   o["blink"] = cmd.blinkMs;
+        } else {
+            // Ohne Befehl (L_Charge, L_RFID, Betriebsanzeige) ist die
+            // tatsaechlich leuchtende Farbe genau das, was interessiert.
+            const LedGroups::Rgb c = LedGroups::color(g);
+            o["r"] = c.r; o["g"] = c.g; o["b"] = c.b;
         }
     }
 

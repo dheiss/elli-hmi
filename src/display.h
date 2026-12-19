@@ -24,6 +24,9 @@ namespace Display {
 struct Command {
     uint8_t  r = 0, g = 0, b = 0;
     uint16_t blinkMs    = 0;      // 0 = Dauerlicht, sonst Halbperiode
+    uint16_t fadeMs     = 0;      // 0 = aus, sonst Dauer eines vollen
+                                  // Auf- und Abblendzyklus; hat Vorrang
+                                  // vor blinkMs
     int16_t  brightness = -1;     // -1 = globale Regelung verwenden
     uint32_t ttlSec     = 0;      // 0 = ohne Verfall
 };

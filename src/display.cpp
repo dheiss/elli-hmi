@@ -9,8 +9,29 @@ struct Slot {
     uint32_t setAt    = 0;
     uint32_t expiry   = 0;      // 0 = ohne Verfall
     bool     lastOn   = false;  // zuletzt geschriebene Blinkphase
+    uint8_t  lastLevel = 255;   // zuletzt geschriebener Fade-Pegel
+    uint32_t lastFade  = 0;     // Zeitpunkt des letzten Fade-Schreibens
     bool     dirty    = true;   // muss beim naechsten tick() geschrieben werden
 };
+
+// Fade-Pegel 0..255 zur aktuellen Phase.
+//
+// Ein lineares Dreieck sieht falsch aus: das Auge empfindet Helligkeit
+// logarithmisch, der Verlauf wirkt dadurch oben zu lang und unten zu kurz.
+// Die quadratische Gewichtung kommt dem Empfinden deutlich naeher und kostet
+// keine Gleitkommarechnung -- der ESP32-S2 hat keine FPU.
+static uint8_t fadeLevel(uint32_t sinceMs, uint16_t periodMs) {
+    const uint32_t phase = sinceMs % periodMs;
+    const uint32_t half  = periodMs / 2;
+    if (!half) return 255;
+    const uint32_t lin = phase < half ? (phase * 255U) / half
+                                      : ((periodMs - phase) * 255U) / half;
+    return (uint8_t)((lin * lin) / 255U);
+}
+
+static inline uint8_t scale(uint8_t v, uint8_t level) {
+    return (uint8_t)(((uint16_t)v * level) / 255U);
+}
 
 static LP5024 *s_lp = nullptr;
 static Slot    s_slot[LedGroups::COUNT];
@@ -88,9 +109,32 @@ static void applyGroup(LedGroups::Group grp) {
     // L_Home gehoert der Betriebsanzeige, solange die etwas zu sagen hat
     if (grp == LedGroups::HOME && statusOverridesHome()) return;
 
+    const uint32_t since = millis() - s.setAt;
+
+    // Faden hat Vorrang vor Blinken: beides gleichzeitig ergibt optisch nur
+    // ein unruhiges Flackern.
+    if (s.cmd.fadeMs) {
+        // Hoechstens alle 20 ms schreiben. Das sind 50 Stufen je Sekunde --
+        // fuer das Auge stufenlos, fuer den I2C-Bus bei 100 kHz harmlos.
+        if (!s.dirty && (uint32_t)(millis() - s.lastFade) < 20) return;
+
+        const uint8_t level = fadeLevel(since, s.cmd.fadeMs);
+        if (!s.dirty && level == s.lastLevel) return;
+
+        s.dirty     = false;
+        s.lastFade  = millis();
+        s.lastLevel = level;
+        s.lastOn    = level > 0;
+
+        LedGroups::setColor(*s_lp, grp, scale(s.cmd.r, level),
+                                        scale(s.cmd.g, level),
+                                        scale(s.cmd.b, level));
+        return;
+    }
+
     bool on = true;
     if (s.cmd.blinkMs) {
-        const uint32_t phase = (millis() - s.setAt) % (2UL * s.cmd.blinkMs);
+        const uint32_t phase = since % (2UL * s.cmd.blinkMs);
         on = phase < s.cmd.blinkMs;
     }
 
