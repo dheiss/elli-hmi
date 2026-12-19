@@ -1,6 +1,7 @@
 #include "web_ui.h"
 #include "config.h"
 #include "net_wifi.h"
+#include "version.h"
 
 #include <WiFi.h>
 #include <WebServer.h>
@@ -78,7 +79,12 @@ String pageHead(const char *title) {
 
 String pageTail() {
     String s;
-    s += F("<div class=\"m\">WARP-HMI &middot; ");
+    // Die Firmware-Kennung steht auf jeder Seite, nicht nur im Status. So
+    // sieht man direkt nach einem OTA-Update auf der Update-Seite selbst,
+    // ob der neue Stand uebernommen wurde.
+    s += F("<div class=\"m\">");
+    s += Version::shortLine();
+    s += F(" &middot; ");
     s += Net::stateText();
     if (Net::isConnected() || Net::isPortal()) {
         s += F(" &middot; ");
@@ -303,10 +309,21 @@ static void handleReset() {
 // ---------------------------------------------------------------------------
 static void handleUpdatePage() {
     String s = pageHead("Firmware-Update");
+
+    // Der laufende Stand steht VOR dem Formular. Nach dem Update laedt die
+    // Seite neu, und wenn hier dieselbe Kennung steht wie vorher, wurde der
+    // Upload nicht uebernommen -- sonst faellt das erst auf, wenn eine
+    // erwartete Funktion fehlt.
+    s += F("<div class=\"c\"><h2>Laufender Stand</h2>"
+           "<p style=\"font-size:.9rem;margin:0\">");
+    s += Version::line();
+    s += F("</p><p style=\"font-size:.8rem;color:var(--muted);margin:.5rem 0 0\">"
+           "Nach dem Update muss hier eine andere Kennung stehen.</p></div>");
+
     s += F("<form method=\"POST\" action=\"/update\" enctype=\"multipart/form-data\">"
            "<div class=\"c\"><h2>Datei auswählen</h2>"
            "<p style=\"font-size:.85rem\">Die Datei <b>firmware.bin</b> aus dem "
-           "Ordner <code>.pio/build/</code>.</p>"
+           "Ordner <code>.pio/build/</code> oder aus dem CI-Artefakt.</p>"
            "<input type=\"file\" name=\"f\" accept=\".bin\">"
            "<input type=\"submit\" value=\"Hochladen\"></div></form><div class=\"c\">");
     s += button("/", "Zurück");

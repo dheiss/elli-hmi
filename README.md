@@ -817,3 +817,31 @@ WLAN- und MQTT-Zugangsdaten stehen nirgends im Quellcode -- sie liegen zur
 Laufzeit im NVS des Geraets und werden ueber die Weboberflaeche gesetzt. Das
 sollte so bleiben: nichts davon fest in `config.h` eintragen, auch nicht zum
 Ausprobieren.
+
+## Welcher Firmware-Stand laeuft gerade?
+
+Nach einem OTA-Update bleibt sonst offen, ob der neue Stand wirklich
+uebernommen wurde -- ein fehlgeschlagener Upload faellt erst auf, wenn eine
+erwartete Funktion fehlt. `scripts/version.py` baut die Git-Kennung deshalb
+beim Kompilieren als Makros in die Firmware ein.
+
+Sie steht an vier Stellen:
+
+| Ort | Anzeige |
+|---|---|
+| Startlog auf der Konsole | direkt im Banner, noch vor der I2C-Zeile |
+| Konsole `v` | vollstaendig mit Branch und Bauzeit |
+| **Fusszeile jeder Webseite** | kurz, z. B. `6adac39 (main)` |
+| Seite *Firmware-Update* | der laufende Stand ueber dem Formular |
+| MQTT `<Basis>/status` | Feld `fw` |
+
+Dass die Kennung in der **Fusszeile jeder Seite** steht, ist Absicht: so
+siehst du sie auf der Update-Seite selbst. Steht nach dem Hochladen dieselbe
+Kennung wie vorher, wurde die Datei nicht uebernommen.
+
+Ein **Pluszeichen** hinter der Kennung (`6adac39+`) heisst: beim Bauen lagen
+nicht eingecheckte Aenderungen vor. Ohne diese Markierung sieht ein lokaler
+Testbuild aus wie der saubere Stand aus dem Repository.
+
+Ohne Git oder ohne das Skript steht dort `unbekannt`; die Bauzeit kommt dann
+aus `__DATE__`/`__TIME__`.

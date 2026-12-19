@@ -22,6 +22,7 @@
 #include "timekeeper.h"
 #include "watchdog.h"
 #include "board_led.h"
+#include "version.h"
 
 #include <WebServer.h>
 
@@ -106,6 +107,8 @@ static String buildStatus() {
     s += F("</table></div>");
 
     s += F("<div class=\"c\"><h2>Gerät</h2><table>");
+    row(s, "Firmware", Version::commit() + String(" (") + Version::branch() + ")");
+    row(s, "Gebaut",   Version::buildTime());
     row(s, "Kennung",  Cfg::chipSuffix());
     row(s, "MAC",      Net::mac());
     row(s, "Hostname", String(Cfg::hostname()) + ".local");
